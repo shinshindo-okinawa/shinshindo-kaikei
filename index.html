@@ -290,272 +290,7 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
 </script>
 <script>
 if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).forEach(function(p){o[p[0]]=p[1]});return o};
-{
-  let calcDay2 = function(all, day2) {
-    const visits = all.filter((r) => r.status !== "受付");
-    const V = visits.filter((r) => !isS(r)), SD = visits.filter(isS);
-    const amt = (r, k2) => +(r.amt || {})[k2] || 0;
-    const by = (p, k2) => V.reduce((a, r) => a + ((r.pay || {})[k2] === p ? amt(r, k2) : 0), 0);
-    const cnt = (fn) => V.filter(fn).length, cntA = (fn) => visits.filter(fn).length;
-    const ck = (r, k2) => !!(r.chk || {})[k2];
-    const c = {};
-    [["D", "hoken"], ["E", "jihi"], ["F", "shinkyu"], ["G", "buppan"], ["H", "card"]].forEach(([col, k2]) => c[col] = by("現金", k2));
-    [["L", "hoken"], ["M", "jihi"], ["N", "shinkyu"], ["O", "buppan"], ["P", "card"]].forEach(([col, k2]) => c[col] = by("クレジット", k2));
-    [["R", "hoken"], ["S", "jihi"], ["T", "shinkyu"], ["U", "buppan"]].forEach(([col, k2]) => c[col] = by("Wellness", k2));
-    c.C = c.D + c.E + c.F + c.G + c.H;
-    c.K = c.L + c.M + c.N + c.O + c.P;
-    c.Q = c.R + c.S + c.T + c.U;
-    c.I = +day2.bank || 0;
-    c.J = c.I - c.C;
-    c.V = V.length;
-    c.W = +day2.staff || 0;
-    c.X = cnt((r) => r.kubun === "新患");
-    c.Y = cnt((r) => r.kubun === "新患" && r.web);
-    c.Z = cnt((r) => r.kubun === "再患");
-    c.AA = cntA((r) => ck(r, "teian"));
-    c.AD = cnt((r) => amt(r, "card") && r.cardType !== "再購入");
-    c.AE = cnt((r) => amt(r, "card") && r.cardType === "再購入");
-    c.AB = c.AD + c.AE;
-    c.AC = cnt((r) => AMT.some((k2) => amt(r, k2) && (r.pay || {})[k2] === "Wellness"));
-    const NC = ["AF", "AG", "AH", "AI", "AJ", "AK", "AL", "AM", "AN", "AO", "AP"];
-    NEWR.forEach((v, i) => c[NC[i]] = cnt((r) => r.kubun === "新患" && r.newR === v));
-    const RC = ["AQ", "AR", "AS", "AT", "AU"];
-    RER.forEach((v, i) => c[RC[i]] = cnt((r) => r.kubun === "再患" && r.reR === v));
-    c.AV = +day2.resv || 0;
-    c.AW = cnt((r) => ck(r, "tojitsu"));
-    c.AX = cnt((r) => ck(r, "jikai"));
-    c.AY = c.V ? c.AX / c.V : 0;
-    c.AZ = cntA((r) => ck(r, "taiken"));
-    c.BA = +day2.flyer || 0;
-    c.BB = cnt((r) => ck(r, "muryo")) + SD.length;
-    c.BC = cntA((r) => ck(r, "kuchikomi"));
-    c.ken = V.reduce((a, r) => a + AMT.reduce((b, k2) => b + ((r.pay || {})[k2] === "商品券" ? amt(r, k2) : 0), 0), 0);
-    c.cp = cnt((r) => ck(r, "coupon"));
-    c.sb = cntA((r) => ck(r, "shinbun"));
-    c.jb = cnt((r) => r.hoken === "自賠責");
-    c.rs = cnt((r) => r.hoken === "労災");
-    c.jh = cnt((r) => r.hoken === "自費診療");
-    c.sd = SD.length;
-    c.sdY = SD.filter((r) => r.after === "次回予約あり").length;
-    return c;
-  }, setOnline2 = function(v) {
-    online = v;
-    drawStatus2();
-  }, saveQ2 = function() {
-    ls.set("ssd-queue", queue);
-    ls.set("ssd-failed", failed);
-    drawStatus2();
-  }, cacheDay2 = function() {
-    ls.set("ssd-cache-" + date, { customers, rows, day, mode });
-  }, upsertCustomer2 = function(c, oldCid) {
-    if (!c) return;
-    if (oldCid && oldCid !== c.cid) {
-      rows.forEach((r) => {
-        if (r.cid === oldCid) r.cid = c.cid;
-      });
-      queue.forEach((q) => {
-        var _a, _b;
-        if (((_b = (_a = q.data) == null ? void 0 : _a.visit) == null ? void 0 : _b.cid) === oldCid) q.data.visit.cid = c.cid;
-      });
-      customers = customers.filter((x) => x.cid !== oldCid);
-    }
-    const ex = customers.find((x) => x.cid === c.cid);
-    if (ex) Object.assign(ex, c);
-    else customers.push({ visits: 0, last: "", ...c });
-  }, upsertRow2 = function(v) {
-    const i = rows.findIndex((r) => r.id === v.id);
-    if (i >= 0) rows[i] = v;
-    else rows.push(v);
-    rows.sort((a, b) => (a.time || "") < (b.time || "") ? -1 : 1);
-  }, showSetup2 = function(msg) {
-    $("setup").hidden = false;
-    $("app").hidden = true;
-    $("s-url").value = cfg.url && cfg.url !== "__GAS_URL__" ? cfg.url : "";
-    $("s-key").value = "";
-    $("s-msg").innerHTML = msg ? '<span class="warn">'.concat(esc(msg), "</span>") : "";
-  }, drawStatus2 = function() {
-    const n = queue.length, w = rows.filter((r) => r.status === "受付").length;
-    $("status").innerHTML = (online ? "" : '<span class="warn">オフライン</span>') + (n ? '<span class="badge">未送信 '.concat(n, "件</span>") : "") + (failed.length ? '<button id="showFailed" class="badge bad">送信エラー '.concat(failed.length, "件</button>") : "") + '<span class="mode '.concat(mode === "本番" ? "live" : "", '">反映先：').concat(mode === "本番" ? "販売データ（本番）" : "テスト用シート（管理者確認・非表示）", "</span>");
-    $("tabKai").textContent = w ? "会計（待ち ".concat(w, "人）") : "会計";
-  }, drawUke2 = function() {
-    const S = u.mode === "soudan";
-    $("u-mode").innerHTML = MODES.map(([key, l]) => '<button type="button" class="'.concat(u.mode === key ? "on" : "", '" data-m="').concat(key, '">').concat(l, "</button>")).join("");
-    $("u-modeNote").textContent = S ? "施術・会計をしない無料相談だけの方。来院数には入れず、販売データの「無料相談」に数えます。" : "";
-    $("u-kaikeiBox").hidden = S;
-    $("u-soudanBox").hidden = !S;
-    $("pidLabel").textContent = S ? "患者番号（まだなければ空欄でOK）" : "患者番号（必須）";
-    chips($("kubun"), KUBUN, () => u.kubun, (v) => u.kubun = v, drawUke2);
-    chips($("newR"), NEWR, () => u.newR, (v) => u.newR = v, drawUke2);
-    chips($("reR"), RER, () => u.reR, (v) => u.reR = v, drawUke2);
-    chips($("cR"), NEWR, () => u.newR, (v) => u.newR = u.newR === v ? "" : v, drawUke2);
-    chips($("hoken"), HOKEN, () => u.hoken, (v) => u.hoken = v, drawUke2);
-    chips($("u-staff"), STAFF, () => u.staff, (v) => u.staff = u.staff === v ? "" : v, drawUke2);
-    $("newBox").hidden = u.kubun !== "新患";
-    $("reBox").hidden = u.kubun !== "再患";
-    $("web").classList.toggle("on", !!u.web);
-    $("tojitsu").classList.toggle("on", !!u.chk.tojitsu);
-    const hn = $("hokenNote");
-    hn.hidden = u.hoken === "健康保険";
-    hn.textContent = u.hoken === "自費診療" ? "自費診療のみの方です（会計では自己負担金を使いません）。" : "".concat(u.hoken, "は基本的に窓口負担がありません。健康保険を併用した場合のみ、会計で自己負担金を入力します。");
-    const c = u.cid && cById(u.cid);
-    $("csel").innerHTML = c ? '<div class="selbar"><span>選択中：'.concat(esc(c.name), " 様（").concat(esc(c.pid || "番号なし"), '）</span><span class="kn">').concat(esc(c.kana), '</span><button type="button" id="unsel">選択を解除</button></div>') : "";
-    let info = "";
-    if (c) info = cInfo(c);
-    else if (u.pid) {
-      const m = customers.find((x) => x.src === "M" && x.pid === normPid(u.pid));
-      info = m ? normName(m.name) === normName(u.name) || !u.name ? "マスタ登録あり：".concat(m.name, " 様（").concat(cInfo(m), "）") : '<span class="warn">患者番号 '.concat(esc(u.pid), " はマスタでは「").concat(esc(m.name), " 様」です</span>") : "マスタにない番号です。新患として、会計のときにマスタへ追加します。";
-    }
-    $("u-cinfo").innerHTML = info;
-    $("u-sum").textContent = u.name ? "".concat(u.name, " 様") : "—";
-    $("u-sumd").innerHTML = u.name ? [u.pid ? "No." + esc(u.pid) : "", S ? "無料相談のみ" : esc(u.kubun) + (u.newR ? "（" + esc(u.newR) + "）" : "") + (u.reR ? "（" + esc(u.reR) + "）" : ""), S ? "" : esc(u.hoken), u.staff ? "担当 " + esc(u.staff) : "", u.chk.tojitsu ? "当日予約" : ""].filter(Boolean).join("・") : "患者様を選ぶか入力してください";
-    $("u-save").textContent = u.id ? "受付内容を保存する" : "受付する";
-    $("u-next").hidden = !!u.id;
-    $("u-next").classList.toggle("on", goNext);
-  }, drawSearch2 = function() {
-    const q = $("csearch").value;
-    const list = findC(q).slice(0, 8);
-    $("cres").innerHTML = !normName(q) ? "" : list.length ? list.map((c) => '<button type="button" data-c="'.concat(esc(c.cid), '"><b>').concat(esc(c.name), '</b><span class="num">').concat(esc(c.pid || "番号なし"), "</span><small>").concat(esc(c.kana), "</small><small>").concat(esc(cInfo(c)), "</small></button>")).join("") : '<p class="note" style="margin:0">見つかりません。初めての方は下に入力してください。</p>';
-  }, resetUke2 = function() {
-    u = blankU();
-    setUFields();
-    drawUke2();
-  }, openKai2 = function(id) {
-    const r = rows.find((x) => x.id === id);
-    if (!r) return;
-    selId = id;
-    const c = JSON.parse(JSON.stringify(r));
-    k = Object.assign({ amt: {}, pay: {}, chk: {}, cardType: "新規" }, c);
-    AMT.forEach((key) => {
-      if (!k.pay[key]) k.pay[key] = "現金";
-    });
-    padKey = "";
-    padVal = "";
-    $("k-msg").textContent = "";
-    drawAmts2();
-    drawKai2();
-    show2("kai");
-  }, drawWait2 = function() {
-    const w = rows.filter((r) => r.status === "受付");
-    const done = rows.filter((r) => r.status !== "受付");
-    $("waitList").innerHTML = (w.length ? w.map((r) => '<button type="button" data-id="'.concat(esc(r.id), '" class="').concat(selId === r.id ? "on" : "", '"><b>').concat(esc(r.name), " 様</b><small>").concat(esc(r.time), " 受付・").concat(isS(r) ? "無料相談のみ" : esc(r.kubun)).concat(r.staff ? "・" + esc(r.staff) : "").concat(r._pending ? "・未送信" : "", "</small></button>")).join("") : '<p class="note">会計待ちの方はいません。</p>') + (done.length ? '<details style="margin-top:12px"><summary class="note">会計済み '.concat(done.length, "人（直すとき）</summary>").concat(done.map((r) => '<button type="button" data-id="'.concat(esc(r.id), '" class="').concat(selId === r.id ? "on" : "", '"><b>').concat(esc(r.name), " 様</b><small>").concat(esc(r.kaikeiTime || r.time), " 会計済</small></button>")).join(""), "</details>") : "");
-  }, drawKai2 = function() {
-    drawWait2();
-    const has = !!k;
-    $("k-panel").hidden = !has;
-    $("k-side").hidden = !has;
-    $("k-empty").hidden = has;
-    if (!has) {
-      const nx = rows.find((r) => r.status === "受付");
-      $("k-empty").innerHTML = nx ? '<div class="nextcard"><p class="note" style="margin:0">次の方</p><div class="kname">'.concat(esc(nx.name), ' 様</div><p class="note" style="margin:0 0 10px">').concat(esc(nx.time), " 受付・").concat(isS(nx) ? "無料相談のみ" : esc(nx.kubun), '</p><button class="primary" data-next="').concat(esc(nx.id), '">会計を始める</button></div>') : '<p class="note" style="margin-top:44px">会計待ちの方はいません。</p>';
-      return;
-    }
-    const S = isS(k), c = cById(k.cid);
-    $("k-head").innerHTML = '<div class="kname">'.concat(esc(k.name), ' 様</div><div class="note">').concat(esc(k.pid || "番号なし"), "・").concat(S ? "無料相談のみ" : esc(k.kubun) + (k.newR ? "（" + esc(k.newR) + "）" : "") + (k.reR ? "（" + esc(k.reR) + "）" : "") + "・" + esc(k.hoken)).concat(k.chk.tojitsu ? "・当日予約" : "").concat(k.isNew || !c && k.pid ? "・<b>新患（会計でマスタに追加）</b>" : "").concat(c && c.src === "M" && c.prepaid ? "・Wellnessカードあり" : "", "</div>");
-    chips($("k-staff"), STAFF, () => k.staff, (v) => {
-      k.staff = v;
-      drawAmts2();
-    }, drawKai2);
-    $("k-soudan").hidden = !S;
-    $("k-amtBox").hidden = S;
-    chips($("after"), AFTER, () => k.after, (v) => k.after = v, drawKai2);
-    $("kenNote").hidden = !AMT.some((key) => +k.amt[key] > 0 && k.pay[key] === "商品券");
-    $("checks").innerHTML = K_CHECKS.filter(([key]) => !S || S_CHECKS.includes(key)).map(([key, l]) => '<button type="button" data-k="'.concat(key, '" class="').concat(k.chk[key] ? "on" : "", '">').concat(l, "</button>")).join("");
-    const t = sum(k);
-    $("tSum").textContent = S ? "¥0" : yen(t);
-    const by = {};
-    AMT.forEach((key) => {
-      const a = +k.amt[key] || 0;
-      if (a) by[k.pay[key]] = (by[k.pay[key]] || 0) + a;
-    });
-    const items = ITEMS.filter(([key]) => +k.amt[key]).map(([key, l]) => "<div><span>".concat(l.replace("（保険）", ""), '<small class="note">　').concat(k.pay[key], '</small></span><span class="num">').concat(yen(+k.amt[key]), "</span></div>")).join("");
-    $("tBrk").innerHTML = S ? '<div class="note">金額の入力はありません</div>' : items ? items + "<hr>" + Object.entries(by).map(([p, a]) => "<div><b>".concat(p, '</b><b class="num">').concat(yen(a), "</b></div>")).join("") : '<div class="note">金額のボタンを押すと、ここに内訳が出ます</div>';
-    $("k-check").innerHTML = [k.staff ? "" : "担当を選んでください", S && !k.after ? "相談のあとを選んでください" : "", padKey ? "数字キーの「決定」を押してください" : ""].filter(Boolean).map((t2) => "<div>・".concat(t2, "</div>")).join("");
-    $("tLabel").textContent = S ? "無料相談のみ（会計なし）" : "合計";
-    $("k-save").textContent = k.status === "会計済" ? "会計の修正を保存する" : S ? "相談を確定する" : "会計を確定する";
-    $("k-cancel").textContent = cancelArm ? "本当に取り消す" : k.status === "会計済" ? "この記録を消す" : "受付を取り消す";
-  }, drawAmts2 = function() {
-    if (!k) return;
-    const S = isS(k), hk = k.hoken || "健康保険";
-    const hideHoken = hk === "自費診療" && !+k.amt.hoken;
-    const lockHoken = (hk === "自賠責" || hk === "労災") && !k._useHoken && !+k.amt.hoken;
-    const OPT = ["shinkyu", "buppan", "card"];
-    k._open = k._open || {};
-    if (k.staff === "桃宇") k._open.shinkyu = true;
-    const closed = OPT.filter((key) => !+k.amt[key] && !k._open[key] && padKey !== key);
-    $("amts").innerHTML = ITEMS.map(([key, l]) => {
-      if (key === "hoken" && hideHoken) return "";
-      if (closed.includes(key)) return "";
-      const pays = PAY_OK[key] || PAYS;
-      if (!pays.includes(k.pay[key])) k.pay[key] = "現金";
-      const a = +k.amt[key] || 0;
-      if (key === "hoken" && lockHoken) return '<div class="arow muted" data-k="hoken"><div class="ahead"><span class="alabel">自己負担金（保険）</span><span class="note">'.concat(esc(hk), 'は窓口負担なし</span></div><button type="button" class="link" data-use="1">健康保険を併用した場合は入力する</button></div>');
-      const ps = PRESETS[key] || [];
-      const isPad = padKey === key;
-      return '<div class="arow'.concat(a ? " has" : "", '" data-k="').concat(key, '">\n   <div class="ahead"><span class="alabel">').concat(l, '</span><span class="aval num">').concat(a ? yen(a) : "—", "</span>").concat(a ? '<button type="button" class="aclr" data-clr="1" aria-label="'.concat(l, 'を消す">消す</button>') : "", '</div>\n   <div class="presets').concat(ps.length ? "" : " solo", '" style="--n:').concat(ps.length + 1, '">').concat(ps.map((p) => '<button type="button" class="pre'.concat(a === p ? " on" : "", '" data-p="').concat(p, '">').concat(yen(p), "</button>")).join(""), '<button type="button" class="pre other').concat(isPad || a && !ps.includes(a) ? " on" : "", '" data-pad="1">').concat(ps.length ? "その他" : "金額を入力", "</button></div>\n   ").concat(isPad ? '<div class="pad"><div class="pdisp num">'.concat(padVal ? yen(+padVal) : "¥0", '</div><div class="pkeys">').concat(["7", "8", "9", "4", "5", "6", "1", "2", "3", "00", "0", "←"].map((x) => '<button type="button" data-key="'.concat(x, '">').concat(x, "</button>")).join(""), '</div><div class="pact"><button type="button" data-key="C">クリア</button><button type="button" class="on" data-key="OK">決定</button></div></div>') : "", "\n   ").concat(a ? '<div class="row pay" role="group" aria-label="'.concat(l, 'の支払い方法">').concat(pays.map((p) => '<button type="button" data-pay="'.concat(p, '" class="').concat(k.pay[key] === p ? "on" : "", '">').concat(p, "</button>")).join(""), "</div>") : "", "\n   ").concat(key === "card" && a ? '<div class="row chips" style="margin-top:8px"><span class="note" style="align-self:center">購入</span>'.concat(["新規", "再購入"].map((t) => '<button type="button" data-ct="'.concat(t, '" class="').concat(k.cardType === t ? "on" : "", '">').concat(t, "</button>")).join(""), "</div>") : "", "\n  </div>");
-    }).join("") + (closed.length ? '<div class="addrow">'.concat(closed.map((key) => '<button type="button" data-open="'.concat(key, '">＋ ').concat(ITEMS.find((x) => x[0] === key)[1], "</button>")).join(""), "</div>") : "");
-  }, drawList2 = function() {
-    const done = rows.filter((r) => r.status !== "受付"), vis = done.filter((r) => !isS(r)), t = done.reduce((a, r) => a + sum(r), 0);
-    const w = rows.length - done.length;
-    $("listKpi").innerHTML = '<div class="hl">来院数（会計済）<b>'.concat(vis.length, "</b></div><div>会計待ち<b>").concat(w, "</b></div><div>売上合計<b>").concat(yen(t), "</b></div><div>無料相談のみ<b>").concat(done.length - vis.length, "</b></div>") + STAFF.map((s) => "<div>".concat(s, "<b>").concat(vis.filter((r) => r.staff === s).length, '<small style="font-size:14px"> 人</small></b></div>')).join("");
-    $("failedBox").innerHTML = failed.length ? '<div class="dupbox"><h3>送信できなかった記録</h3>'.concat(failed.map((q, i) => '<div class="dupg"><span>'.concat(esc(q.data.visit ? q.data.visit.name + " 様（" + (q.data.visit.time || "") + "）" : q.action), '</span><span class="warn" style="font-size:14px">').concat(esc(q.error), '</span><button data-fix="').concat(i, '">直して送り直す</button><button data-drop="').concat(i, '">取り消す</button></div>')).join(""), "</div>") : "";
-    $("listBody").innerHTML = rows.map((r) => {
-      const pays = [...new Set(AMT.filter((key) => {
-        var _a;
-        return (_a = r.amt) == null ? void 0 : _a[key];
-      }).map((key) => r.pay[key]))].join("・");
-      const ck = Object.keys(r.chk || {}).filter((key) => r.chk[key]).map((key) => CL[key]).join("、");
-      const kb = isS(r) ? "無料相談のみ".concat(r.after ? "（" + r.after + "）" : "") : r.kubun + (r.newR ? "（".concat(r.newR, "）") : "") + (r.reR ? "（".concat(r.reR, "）") : "") + (r.hoken && r.hoken !== "健康保険" ? "・".concat(r.hoken) : "");
-      return '<tr><td class="num">'.concat(esc(r.time), "</td><td>").concat(r.status === "受付" ? '<span class="badge">会計待ち</span>' : "会計済").concat(r._pending ? ' <span class="badge">未送信</span>' : "", '</td><td class="num">').concat(esc(r.pid || "—"), "</td><td>").concat(esc(r.name), "</td><td>").concat(esc(r.staff || "—"), "</td><td>").concat(esc(kb), '</td><td class="r num">').concat(r.status === "受付" || isS(r) ? "—" : yen(sum(r)), "</td><td>").concat(esc(pays), '</td><td style="white-space:normal;min-width:180px;font-size:13px">').concat(esc(ck), '</td><td><button data-e="').concat(esc(r.id), '">').concat(r.status === "受付" ? "会計する" : "直す", "</button></td></tr>");
-    }).join("") || '<tr><td colspan="10">まだ受付がありません</td></tr>';
-  }, drawCust2 = function() {
-    const temps = customers.filter((c) => c.src === "T");
-    const sug = temps.map((t) => ({ t, ms: customers.filter((c) => c.src === "M" && normName(c.name) === normName(t.name)) }));
-    $("dups").innerHTML = "<h3>無料相談で登録した方（患者番号なし）</h3>" + (temps.length ? sug.map(({ t, ms }) => '<div class="dupg"><span>'.concat(esc(t.name), " 様").concat(t.kana ? " " + esc(t.kana) : "", "</span>").concat(ms.length ? ms.map((m) => '<button data-link="'.concat(esc(t.cid), '" data-pid="').concat(esc(m.pid), '">患者番号 ').concat(esc(m.pid), "（").concat(esc(m.name), " 様）につなぐ</button>")).join("") : '<span class="note">マスタに同じ氏名の方はまだいません</span>', '<button data-edit="').concat(esc(t.cid), '">直す／番号でつなぐ</button></div>')).join("") : '<p class="note" style="margin:0">いません。</p>') + '<p class="note" style="margin:8px 0 0">あとで患者番号ができたら、「つなぐ」でマスタの方とひとつにします（患者番号と氏名の一致が必要です）。</p>';
-    const q = $("cq").value;
-    const list = normName(q) ? findC(q) : customers.filter((c) => c.src === "M").slice().sort((a, b) => (b.last || "").localeCompare(a.last || "") || +b.pid - +a.pid);
-    $("custBody").innerHTML = list.slice(0, 200).map((c) => '<tr><td class="num">'.concat(esc(c.pid || "—"), "</td><td>").concat(esc(c.name), '</td><td class="kn">').concat(esc(c.kana), "</td><td>").concat(esc(c.tanto || ""), "</td><td>").concat(esc(c.hoken || "")).concat(c.prepaid ? "・カード" : "", '</td><td class="r num">').concat(c.visits || 0, '</td><td class="num">').concat(esc(c.last || "—"), "</td><td>").concat(c.src === "T" ? '<button data-edit="'.concat(esc(c.cid), '">直す</button>') : "", "</td></tr>")).join("") || '<tr><td colspan="8">見つかりません</td></tr>';
-    $("custNote").textContent = (list.length > 200 ? "".concat(list.length, "件中200件を表示しています。検索で絞り込んでください。") : "") + "　マスタの方の氏名・住所などは、これまでどおり顧客管理データ（CSV→マスタを更新）で直してください。来院回数は会計入力での回数です。";
-    const e = editId && cById(editId);
-    const eb = $("editBox");
-    eb.hidden = !e;
-    if (e) eb.innerHTML = '<b style="width:100%">'.concat(esc(e.name), ' 様（無料相談で登録）</b><div><label class="fld" for="e-name">氏名（必須）</label><input id="e-name" type="text" value="').concat(esc(e.name), '" style="width:220px"></div><div><label class="fld" for="e-kana">フリガナ（カタカナ）</label><input id="e-kana" type="text" value="').concat(esc(e.kana), '" style="width:220px"></div><button id="e-save" class="on">保存</button><div><label class="fld" for="e-pid">患者番号でつなぐ</label><input id="e-pid" class="num" type="text" inputmode="numeric" style="width:150px"></div><button id="e-link">つなぐ</button><button id="e-cancel">やめる</button><span class="msg" id="e-msg" style="width:100%"></span>');
-  }, dayVals2 = function() {
-    return { staff: $("d-staff").value, resv: $("d-resv").value, bank: $("d-bank").value, flyer: $("d-flyer").value };
-  }, drawClose2 = function() {
-    ["staff", "resv", "bank", "flyer"].forEach((key) => {
-      var _a;
-      const el = $("d-" + key);
-      if (document.activeElement !== el) el.value = (_a = day[key]) != null ? _a : "";
-    });
-    const c = calcDay2(rows, dayVals2());
-    const fmt = (v, t) => t === "y" ? yen(v) : t === "p" ? (v * 100).toFixed(1) + "%" : v;
-    const [y, m] = date.split("-").map(Number);
-    const w = rows.filter((r) => r.status === "受付");
-    $("closeWait").innerHTML = w.length ? '<div class="dupbox"><h3>会計が済んでいない方が '.concat(w.length, '人います</h3><p class="note" style="margin:0">').concat(w.map((r) => esc(r.name) + " 様（" + esc(r.time) + " 受付）").join("、"), '</p><p class="note">会計するか、来院されなかった場合は「会計」タブで受付を取り消してから反映してください。</p></div>') : "";
-    $("closeTitle").textContent = "販売データ「".concat(y, "年").concat(m, "月」の").concat(+date.slice(8), "日の行に入る値");
-    $("closeKpi").innerHTML = "<div>現金総売上<b>".concat(yen(c.C), "</b></div><div>銀行入金<b>").concat(yen(c.I), '</b></div><div class="').concat(c.J ? "" : "hl", '">過不足<b class="').concat(c.J ? "warn" : "", '">').concat(c.J > 0 ? "+" : "").concat(yen(c.J), "</b></div><div>来院数<b>").concat(c.V, "</b></div>");
-    $("map").innerHTML = MAP.map(([g, items]) => '<div class="grp"><h3>'.concat(g, "</h3>").concat(items.map(([col, l, t, auto]) => '<div><span class="col">'.concat(col, '</span><span class="k">').concat(l, '</span><span class="num ').concat(auto ? "f" : "", '">').concat(fmt(c[col], t)).concat(auto ? "（自動）" : "", "</span></div>")).join(""), "</div>")).join("") + '<div class="grp"><h3>記録のみ（販売データに列なし）</h3><div><span class="k">心身堂商品券での支払い（レセコンは0円）</span><span class="num">'.concat(yen(c.ken), '</span></div><div><span class="k">自賠責の来院</span><span class="num">').concat(c.jb, '</span></div><div><span class="k">労災の来院</span><span class="num">').concat(c.rs, '</span></div><div><span class="k">自費診療のみの来院</span><span class="num">').concat(c.jh, '</span></div><div><span class="k">無料相談のみ（うち次回予約あり）</span><span class="num">').concat(c.sd, "（").concat(c.sdY, '）</span></div><div><span class="k">クーポン・割引チラシ利用</span><span class="num">').concat(c.cp, '</span></div><div><span class="k">心身堂新聞配布</span><span class="num">').concat(c.sb, "</span></div></div>");
-    $("send").textContent = closeArm === "diff" ? "過不足があるまま反映する" : closeArm === "over" ? "上書きして反映する" : mode === "本番" ? "販売データへ反映する" : "販売データ（テスト用シート）へ反映する";
-    $("closedInfo").textContent = day.closedAt ? "前回の反映：".concat(day.closedAt, "（").concat(day.closedTo, "）") : "";
-  }, drawAll2 = function() {
-    drawUke2();
-    drawKai2();
-    drawList2();
-    drawCust2();
-    drawClose2();
-    drawStatus2();
-    drawSearch2();
-  }, show2 = function(v) {
-    document.querySelectorAll(".view").forEach((x) => x.classList.toggle("show", x.id === "v-" + v));
-    document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
-    cancelArm = false;
-    if (v === "kai") drawKai2();
-    if (v === "list") drawList2();
-    if (v === "cust") drawCust2();
-    if (v === "close") drawClose2();
-    scrollTo(0, 0);
-  };
-  var calcDay = calcDay2, setOnline = setOnline2, saveQ = saveQ2, cacheDay = cacheDay2, upsertCustomer = upsertCustomer2, upsertRow = upsertRow2, showSetup = showSetup2, drawStatus = drawStatus2, drawUke = drawUke2, drawSearch = drawSearch2, resetUke = resetUke2, openKai = openKai2, drawWait = drawWait2, drawKai = drawKai2, drawAmts = drawAmts2, drawList = drawList2, drawCust = drawCust2, dayVals = dayVals2, drawClose = drawClose2, drawAll = drawAll2, show = show2;
+(function() {
   const DEFAULT_API_URL = "https://script.google.com/macros/s/AKfycbz9LH0zjtXUFRwxx7RNod7veqVmfvz5vNW2UQkrHHa7EXNhuvXcivAppfzDnlGGYzqu/exec";
   const STAFF = ["大貴", "屋良", "桃宇", "キンタ"];
   const KUBUN = ["通常", "新患", "再患"];
@@ -607,6 +342,54 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     return a + (+((_a = r.amt) == null ? void 0 : _a[k2]) || 0);
   }, 0);
   const netErr = (e) => e && (e.message === "net" || e.name === "TypeError");
+  function calcDay(all, day2) {
+    const visits = all.filter((r) => r.status !== "受付");
+    const V = visits.filter((r) => !isS(r)), SD = visits.filter(isS);
+    const amt = (r, k2) => +(r.amt || {})[k2] || 0;
+    const by = (p, k2) => V.reduce((a, r) => a + ((r.pay || {})[k2] === p ? amt(r, k2) : 0), 0);
+    const cnt = (fn) => V.filter(fn).length, cntA = (fn) => visits.filter(fn).length;
+    const ck = (r, k2) => !!(r.chk || {})[k2];
+    const c = {};
+    [["D", "hoken"], ["E", "jihi"], ["F", "shinkyu"], ["G", "buppan"], ["H", "card"]].forEach(([col, k2]) => c[col] = by("現金", k2));
+    [["L", "hoken"], ["M", "jihi"], ["N", "shinkyu"], ["O", "buppan"], ["P", "card"]].forEach(([col, k2]) => c[col] = by("クレジット", k2));
+    [["R", "hoken"], ["S", "jihi"], ["T", "shinkyu"], ["U", "buppan"]].forEach(([col, k2]) => c[col] = by("Wellness", k2));
+    c.C = c.D + c.E + c.F + c.G + c.H;
+    c.K = c.L + c.M + c.N + c.O + c.P;
+    c.Q = c.R + c.S + c.T + c.U;
+    c.I = +day2.bank || 0;
+    c.J = c.I - c.C;
+    c.V = V.length;
+    c.W = +day2.staff || 0;
+    c.X = cnt((r) => r.kubun === "新患");
+    c.Y = cnt((r) => r.kubun === "新患" && r.web);
+    c.Z = cnt((r) => r.kubun === "再患");
+    c.AA = cntA((r) => ck(r, "teian"));
+    c.AD = cnt((r) => amt(r, "card") && r.cardType !== "再購入");
+    c.AE = cnt((r) => amt(r, "card") && r.cardType === "再購入");
+    c.AB = c.AD + c.AE;
+    c.AC = cnt((r) => AMT.some((k2) => amt(r, k2) && (r.pay || {})[k2] === "Wellness"));
+    const NC = ["AF", "AG", "AH", "AI", "AJ", "AK", "AL", "AM", "AN", "AO", "AP"];
+    NEWR.forEach((v, i) => c[NC[i]] = cnt((r) => r.kubun === "新患" && r.newR === v));
+    const RC = ["AQ", "AR", "AS", "AT", "AU"];
+    RER.forEach((v, i) => c[RC[i]] = cnt((r) => r.kubun === "再患" && r.reR === v));
+    c.AV = +day2.resv || 0;
+    c.AW = cnt((r) => ck(r, "tojitsu"));
+    c.AX = cnt((r) => ck(r, "jikai"));
+    c.AY = c.V ? c.AX / c.V : 0;
+    c.AZ = cntA((r) => ck(r, "taiken"));
+    c.BA = +day2.flyer || 0;
+    c.BB = cnt((r) => ck(r, "muryo")) + SD.length;
+    c.BC = cntA((r) => ck(r, "kuchikomi"));
+    c.ken = V.reduce((a, r) => a + AMT.reduce((b, k2) => b + ((r.pay || {})[k2] === "商品券" ? amt(r, k2) : 0), 0), 0);
+    c.cp = cnt((r) => ck(r, "coupon"));
+    c.sb = cntA((r) => ck(r, "shinbun"));
+    c.jb = cnt((r) => r.hoken === "自賠責");
+    c.rs = cnt((r) => r.hoken === "労災");
+    c.jh = cnt((r) => r.hoken === "自費診療");
+    c.sd = SD.length;
+    c.sdY = SD.filter((r) => r.after === "次回予約あり").length;
+    return c;
+  }
   let cfg = ls.get("ssd-cfg", { url: DEFAULT_API_URL, key: "" });
   let date = ymd(/* @__PURE__ */ new Date());
   let customers = [], rows = [], day = {}, mode = "テスト";
@@ -621,6 +404,40 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     if (!res.ok) throw new Error("net");
     return res.json();
   }
+  function setOnline(v) {
+    online = v;
+    drawStatus();
+  }
+  function saveQ() {
+    ls.set("ssd-queue", queue);
+    ls.set("ssd-failed", failed);
+    drawStatus();
+  }
+  function cacheDay() {
+    ls.set("ssd-cache-" + date, { customers, rows, day, mode });
+  }
+  function upsertCustomer(c, oldCid) {
+    if (!c) return;
+    if (oldCid && oldCid !== c.cid) {
+      rows.forEach((r) => {
+        if (r.cid === oldCid) r.cid = c.cid;
+      });
+      queue.forEach((q) => {
+        var _a, _b;
+        if (((_b = (_a = q.data) == null ? void 0 : _a.visit) == null ? void 0 : _b.cid) === oldCid) q.data.visit.cid = c.cid;
+      });
+      customers = customers.filter((x) => x.cid !== oldCid);
+    }
+    const ex = customers.find((x) => x.cid === c.cid);
+    if (ex) Object.assign(ex, c);
+    else customers.push({ visits: 0, last: "", ...c });
+  }
+  function upsertRow(v) {
+    const i = rows.findIndex((r) => r.id === v.id);
+    if (i >= 0) rows[i] = v;
+    else rows.push(v);
+    rows.sort((a, b) => (a.time || "") < (b.time || "") ? -1 : 1);
+  }
   let flushing = false;
   async function flush() {
     if (flushing || !queue.length) return;
@@ -632,27 +449,27 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         try {
           res = await call(q.action, q.data);
         } catch (e) {
-          setOnline2(false);
+          setOnline(false);
           break;
         }
-        setOnline2(true);
+        setOnline(true);
         queue.shift();
         if (!res.ok) {
           failed.push({ ...q, error: res.conflict ? "患者番号 ".concat(res.conflict.pid, " はマスタでは「").concat(res.conflict.name, " 様」です") : res.error || "登録できませんでした" });
         } else if (q.action === "saveVisit") {
-          upsertCustomer2(res.customer, q.data.visit.cid);
+          upsertCustomer(res.customer, q.data.visit.cid);
           const r = rows.find((x) => x.id === res.visit.id);
           if (r) {
             Object.assign(r, res.visit);
             delete r._pending;
           }
         }
-        saveQ2();
+        saveQ();
       }
     } finally {
       flushing = false;
-      cacheDay2();
-      drawAll2();
+      cacheDay();
+      drawAll();
     }
   }
   setInterval(flush, 3e4);
@@ -661,41 +478,41 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const before = rows.find((x) => x.id === v.id);
     const backup = before ? JSON.parse(JSON.stringify(before)) : null;
     const revert = () => {
-      if (backup) upsertRow2(backup);
+      if (backup) upsertRow(backup);
       else rows = rows.filter((x) => x.id !== v.id);
     };
-    upsertRow2({ ...v, _pending: true });
-    drawAll2();
+    upsertRow({ ...v, _pending: true });
+    drawAll();
     try {
       const res = await call("saveVisit", { visit: v });
-      setOnline2(true);
+      setOnline(true);
       if (res.conflict) {
         revert();
-        drawAll2();
+        drawAll();
         warn("患者番号 ".concat(esc(res.conflict.pid), " はマスタでは「").concat(esc(res.conflict.name), " 様」です。番号か氏名を確認してください。"));
         return false;
       }
       if (!res.ok) {
         revert();
-        drawAll2();
+        drawAll();
         warn("保存できませんでした：" + esc(res.error));
         return false;
       }
-      upsertCustomer2(res.customer, v.cid);
-      upsertRow2({ ...res.visit, _saved: true });
-      cacheDay2();
+      upsertCustomer(res.customer, v.cid);
+      upsertRow({ ...res.visit, _saved: true });
+      cacheDay();
       onOk(res.visit, false);
       return true;
     } catch (e) {
-      setOnline2(false);
+      setOnline(false);
       queue = queue.filter((q) => !(q.action === "saveVisit" && q.data.visit.id === v.id));
       queue.push({ qid: uid("q"), action: "saveVisit", data: { visit: v } });
-      saveQ2();
-      cacheDay2();
+      saveQ();
+      cacheDay();
       onOk(v, true);
       return true;
     } finally {
-      drawAll2();
+      drawAll();
     }
   }
   async function load() {
@@ -704,12 +521,12 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       const r = await call("bootstrap", { date });
       if (!r.ok) {
         if (/登録されていません/.test(r.error || "")) {
-          showSetup2(r.error);
+          showSetup(r.error);
           return;
         }
         throw new Error(r.error);
       }
-      setOnline2(true);
+      setOnline(true);
       customers = r.customers;
       mode = r.mode;
       day = r.day || {};
@@ -718,9 +535,9 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       rows = r.visits.filter((v) => !pend.some((p) => p.id === v.id) && !delIds.includes(v.id)).map((v) => ({ ...v, _saved: true })).concat(pend);
       rows.sort((a, b) => (a.time || "") < (b.time || "") ? -1 : 1);
       $("loadMsg").textContent = "";
-      cacheDay2();
+      cacheDay();
     } catch (e) {
-      setOnline2(false);
+      setOnline(false);
       const c = ls.get("ssd-cache-" + date, null);
       if (c) {
         ({ customers, rows, day, mode } = c);
@@ -734,8 +551,15 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       selId = null;
       k = null;
     }
-    drawAll2();
+    drawAll();
     flush();
+  }
+  function showSetup(msg) {
+    $("setup").hidden = false;
+    $("app").hidden = true;
+    $("s-url").value = cfg.url && cfg.url !== "__GAS_URL__" ? cfg.url : "";
+    $("s-key").value = "";
+    $("s-msg").innerHTML = msg ? '<span class="warn">'.concat(esc(msg), "</span>") : "";
   }
   $("s-save").onclick = async () => {
     const url = $("s-url").value.trim(), key = $("s-key").value.trim();
@@ -758,8 +582,13 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       $("s-msg").innerHTML = '<span class="warn">登録できませんでした：'.concat(esc(netErr(e) ? "URLにつながりません" : e.message), "</span>");
     }
   };
+  function drawStatus() {
+    const n = queue.length, w = rows.filter((r) => r.status === "受付").length;
+    $("status").innerHTML = (online ? "" : '<span class="warn">オフライン</span>') + (n ? '<span class="badge">未送信 '.concat(n, "件</span>") : "") + (failed.length ? '<button id="showFailed" class="badge bad">送信エラー '.concat(failed.length, "件</button>") : "") + '<span class="mode '.concat(mode === "本番" ? "live" : "", '">反映先：').concat(mode === "本番" ? "販売データ（本番）" : "テスト用シート（管理者確認・非表示）", "</span>");
+    $("tabKai").textContent = w ? "会計（待ち ".concat(w, "人）") : "会計";
+  }
   $("status").onclick = (e) => {
-    if (e.target.id === "showFailed") show2("list");
+    if (e.target.id === "showFailed") show("list");
   };
   $("date").value = date;
   $("date").onchange = (e) => {
@@ -788,7 +617,47 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     return customers.filter((c) => c.pid && String(c.pid).startsWith(normPid(n)) || normName(c.name).includes(n) || c.kana && normName(c.kana).includes(kk));
   };
   const cInfo = (c) => c ? c.src === "M" ? [c.tanto && "初回担当：".concat(c.tanto), c.hoken && "マスタ：".concat(c.hoken), c.prepaid && "Wellnessカードあり", c.first && "初回：".concat(c.first)].filter(Boolean).join("／") : "無料相談で登録した方（患者番号なし）" : "";
-  $("csearch").oninput = drawSearch2;
+  function drawUke() {
+    const S = u.mode === "soudan";
+    $("u-mode").innerHTML = MODES.map(([key, l]) => '<button type="button" class="'.concat(u.mode === key ? "on" : "", '" data-m="').concat(key, '">').concat(l, "</button>")).join("");
+    $("u-modeNote").textContent = S ? "施術・会計をしない無料相談だけの方。来院数には入れず、販売データの「無料相談」に数えます。" : "";
+    $("u-kaikeiBox").hidden = S;
+    $("u-soudanBox").hidden = !S;
+    $("pidLabel").textContent = S ? "患者番号（まだなければ空欄でOK）" : "患者番号（必須）";
+    chips($("kubun"), KUBUN, () => u.kubun, (v) => u.kubun = v, drawUke);
+    chips($("newR"), NEWR, () => u.newR, (v) => u.newR = v, drawUke);
+    chips($("reR"), RER, () => u.reR, (v) => u.reR = v, drawUke);
+    chips($("cR"), NEWR, () => u.newR, (v) => u.newR = u.newR === v ? "" : v, drawUke);
+    chips($("hoken"), HOKEN, () => u.hoken, (v) => u.hoken = v, drawUke);
+    chips($("u-staff"), STAFF, () => u.staff, (v) => u.staff = u.staff === v ? "" : v, drawUke);
+    $("newBox").hidden = u.kubun !== "新患";
+    $("reBox").hidden = u.kubun !== "再患";
+    $("web").classList.toggle("on", !!u.web);
+    $("tojitsu").classList.toggle("on", !!u.chk.tojitsu);
+    const hn = $("hokenNote");
+    hn.hidden = u.hoken === "健康保険";
+    hn.textContent = u.hoken === "自費診療" ? "自費診療のみの方です（会計では自己負担金を使いません）。" : "".concat(u.hoken, "は基本的に窓口負担がありません。健康保険を併用した場合のみ、会計で自己負担金を入力します。");
+    const c = u.cid && cById(u.cid);
+    $("csel").innerHTML = c ? '<div class="selbar"><span>選択中：'.concat(esc(c.name), " 様（").concat(esc(c.pid || "番号なし"), '）</span><span class="kn">').concat(esc(c.kana), '</span><button type="button" id="unsel">選択を解除</button></div>') : "";
+    let info = "";
+    if (c) info = cInfo(c);
+    else if (u.pid) {
+      const m = customers.find((x) => x.src === "M" && x.pid === normPid(u.pid));
+      info = m ? normName(m.name) === normName(u.name) || !u.name ? "マスタ登録あり：".concat(m.name, " 様（").concat(cInfo(m), "）") : '<span class="warn">患者番号 '.concat(esc(u.pid), " はマスタでは「").concat(esc(m.name), " 様」です</span>") : "マスタにない番号です。新患として、会計のときにマスタへ追加します。";
+    }
+    $("u-cinfo").innerHTML = info;
+    $("u-sum").textContent = u.name ? "".concat(u.name, " 様") : "—";
+    $("u-sumd").innerHTML = u.name ? [u.pid ? "No." + esc(u.pid) : "", S ? "無料相談のみ" : esc(u.kubun) + (u.newR ? "（" + esc(u.newR) + "）" : "") + (u.reR ? "（" + esc(u.reR) + "）" : ""), S ? "" : esc(u.hoken), u.staff ? "担当 " + esc(u.staff) : "", u.chk.tojitsu ? "当日予約" : ""].filter(Boolean).join("・") : "患者様を選ぶか入力してください";
+    $("u-save").textContent = u.id ? "受付内容を保存する" : "受付する";
+    $("u-next").hidden = !!u.id;
+    $("u-next").classList.toggle("on", goNext);
+  }
+  function drawSearch() {
+    const q = $("csearch").value;
+    const list = findC(q).slice(0, 8);
+    $("cres").innerHTML = !normName(q) ? "" : list.length ? list.map((c) => '<button type="button" data-c="'.concat(esc(c.cid), '"><b>').concat(esc(c.name), '</b><span class="num">').concat(esc(c.pid || "番号なし"), "</span><small>").concat(esc(c.kana), "</small><small>").concat(esc(cInfo(c)), "</small></button>")).join("") : '<p class="note" style="margin:0">見つかりません。初めての方は下に入力してください。</p>';
+  }
+  $("csearch").oninput = drawSearch;
   $("cres").onclick = (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -796,14 +665,14 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     Object.assign(u, { cid: c.cid, pid: c.pid, name: c.name, kana: c.kana });
     setUFields();
     $("csearch").value = "";
-    drawSearch2();
+    drawSearch();
     $("u-msg").textContent = "";
-    drawUke2();
+    drawUke();
   };
   $("csel").onclick = (e) => {
     if (e.target.id === "unsel") {
       u.cid = null;
-      drawUke2();
+      drawUke();
     }
   };
   const setUFields = () => {
@@ -814,12 +683,12 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   $("pid").oninput = (e) => {
     u.pid = e.target.value.trim();
     if (u.cid) u.cid = null;
-    drawUke2();
+    drawUke();
   };
   $("pname").oninput = (e) => {
     u.name = e.target.value.trim();
     if (u.cid) u.cid = null;
-    drawUke2();
+    drawUke();
   };
   $("pkana").oninput = (e) => {
     u.kana = e.target.value.trim();
@@ -833,23 +702,28 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     if (b) {
       u.mode = b.dataset.m;
       u.newR = "";
-      drawUke2();
+      drawUke();
     }
   };
   $("web").onclick = () => {
     u.web = !u.web;
-    drawUke2();
+    drawUke();
   };
   $("tojitsu").onclick = () => {
     u.chk.tojitsu = !u.chk.tojitsu;
-    drawUke2();
+    drawUke();
   };
   $("u-next").onclick = () => {
     goNext = !goNext;
-    drawUke2();
+    drawUke();
   };
+  function resetUke() {
+    u = blankU();
+    setUFields();
+    drawUke();
+  }
   $("u-clear").onclick = () => {
-    resetUke2();
+    resetUke();
     $("u-msg").textContent = "";
   };
   $("u-save").onclick = async () => {
@@ -891,9 +765,9 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("u-save").disabled = true;
     await sendVisit(v, (sv, queued) => {
       m.textContent = queued ? "".concat(v.name, " 様を端末に一時保存しました（つながったら自動で送ります）") : prev ? "受付内容を保存しました" : "".concat(v.name, " 様を受付しました");
-      resetUke2();
+      resetUke();
       if (next || prev && selId === v.id) {
-        openKai2(v.id);
+        openKai(v.id);
       } else {
         scrollTo(0, 0);
         $("csearch").focus();
@@ -901,15 +775,93 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     }, warn);
     $("u-save").disabled = false;
   };
+  function openKai(id) {
+    const r = rows.find((x) => x.id === id);
+    if (!r) return;
+    selId = id;
+    const c = JSON.parse(JSON.stringify(r));
+    k = Object.assign({ amt: {}, pay: {}, chk: {}, cardType: "新規" }, c);
+    AMT.forEach((key) => {
+      if (!k.pay[key]) k.pay[key] = "現金";
+    });
+    padKey = "";
+    padVal = "";
+    $("k-msg").textContent = "";
+    drawAmts();
+    drawKai();
+    show("kai");
+  }
+  function drawWait() {
+    const w = rows.filter((r) => r.status === "受付");
+    const done = rows.filter((r) => r.status !== "受付");
+    $("waitList").innerHTML = (w.length ? w.map((r) => '<button type="button" data-id="'.concat(esc(r.id), '" class="').concat(selId === r.id ? "on" : "", '"><b>').concat(esc(r.name), " 様</b><small>").concat(esc(r.time), " 受付・").concat(isS(r) ? "無料相談のみ" : esc(r.kubun)).concat(r.staff ? "・" + esc(r.staff) : "").concat(r._pending ? "・未送信" : "", "</small></button>")).join("") : '<p class="note">会計待ちの方はいません。</p>') + (done.length ? '<details style="margin-top:12px"><summary class="note">会計済み '.concat(done.length, "人（直すとき）</summary>").concat(done.map((r) => '<button type="button" data-id="'.concat(esc(r.id), '" class="').concat(selId === r.id ? "on" : "", '"><b>').concat(esc(r.name), " 様</b><small>").concat(esc(r.kaikeiTime || r.time), " 会計済</small></button>")).join(""), "</details>") : "");
+  }
   $("waitList").onclick = (e) => {
     const b = e.target.closest("button[data-id]");
-    if (b) openKai2(b.dataset.id);
+    if (b) openKai(b.dataset.id);
   };
   $("k-empty").onclick = (e) => {
     const b = e.target.closest("button[data-next]");
-    if (b) openKai2(b.dataset.next);
+    if (b) openKai(b.dataset.next);
   };
+  function drawKai() {
+    drawWait();
+    const has = !!k;
+    $("k-panel").hidden = !has;
+    $("k-side").hidden = !has;
+    $("k-empty").hidden = has;
+    if (!has) {
+      const nx = rows.find((r) => r.status === "受付");
+      $("k-empty").innerHTML = nx ? '<div class="nextcard"><p class="note" style="margin:0">次の方</p><div class="kname">'.concat(esc(nx.name), ' 様</div><p class="note" style="margin:0 0 10px">').concat(esc(nx.time), " 受付・").concat(isS(nx) ? "無料相談のみ" : esc(nx.kubun), '</p><button class="primary" data-next="').concat(esc(nx.id), '">会計を始める</button></div>') : '<p class="note" style="margin-top:44px">会計待ちの方はいません。</p>';
+      return;
+    }
+    const S = isS(k), c = cById(k.cid);
+    $("k-head").innerHTML = '<div class="kname">'.concat(esc(k.name), ' 様</div><div class="note">').concat(esc(k.pid || "番号なし"), "・").concat(S ? "無料相談のみ" : esc(k.kubun) + (k.newR ? "（" + esc(k.newR) + "）" : "") + (k.reR ? "（" + esc(k.reR) + "）" : "") + "・" + esc(k.hoken)).concat(k.chk.tojitsu ? "・当日予約" : "").concat(k.isNew || !c && k.pid ? "・<b>新患（会計でマスタに追加）</b>" : "").concat(c && c.src === "M" && c.prepaid ? "・Wellnessカードあり" : "", "</div>");
+    chips($("k-staff"), STAFF, () => k.staff, (v) => {
+      k.staff = v;
+      drawAmts();
+    }, drawKai);
+    $("k-soudan").hidden = !S;
+    $("k-amtBox").hidden = S;
+    chips($("after"), AFTER, () => k.after, (v) => k.after = v, drawKai);
+    $("kenNote").hidden = !AMT.some((key) => +k.amt[key] > 0 && k.pay[key] === "商品券");
+    $("checks").innerHTML = K_CHECKS.filter(([key]) => !S || S_CHECKS.includes(key)).map(([key, l]) => '<button type="button" data-k="'.concat(key, '" class="').concat(k.chk[key] ? "on" : "", '">').concat(l, "</button>")).join("");
+    const t = sum(k);
+    $("tSum").textContent = S ? "¥0" : yen(t);
+    const by = {};
+    AMT.forEach((key) => {
+      const a = +k.amt[key] || 0;
+      if (a) by[k.pay[key]] = (by[k.pay[key]] || 0) + a;
+    });
+    const items = ITEMS.filter(([key]) => +k.amt[key]).map(([key, l]) => "<div><span>".concat(l.replace("（保険）", ""), '<small class="note">　').concat(k.pay[key], '</small></span><span class="num">').concat(yen(+k.amt[key]), "</span></div>")).join("");
+    $("tBrk").innerHTML = S ? '<div class="note">金額の入力はありません</div>' : items ? items + "<hr>" + Object.entries(by).map(([p, a]) => "<div><b>".concat(p, '</b><b class="num">').concat(yen(a), "</b></div>")).join("") : '<div class="note">金額のボタンを押すと、ここに内訳が出ます</div>';
+    $("k-check").innerHTML = [k.staff ? "" : "担当を選んでください", S && !k.after ? "相談のあとを選んでください" : "", padKey ? "数字キーの「決定」を押してください" : ""].filter(Boolean).map((t2) => "<div>・".concat(t2, "</div>")).join("");
+    $("tLabel").textContent = S ? "無料相談のみ（会計なし）" : "合計";
+    $("k-save").textContent = k.status === "会計済" ? "会計の修正を保存する" : S ? "相談を確定する" : "会計を確定する";
+    $("k-cancel").textContent = cancelArm ? "本当に取り消す" : k.status === "会計済" ? "この記録を消す" : "受付を取り消す";
+  }
   let padKey = "", padVal = "";
+  function drawAmts() {
+    if (!k) return;
+    const S = isS(k), hk = k.hoken || "健康保険";
+    const hideHoken = hk === "自費診療" && !+k.amt.hoken;
+    const lockHoken = (hk === "自賠責" || hk === "労災") && !k._useHoken && !+k.amt.hoken;
+    const OPT = ["shinkyu", "buppan", "card"];
+    k._open = k._open || {};
+    if (k.staff === "桃宇") k._open.shinkyu = true;
+    const closed = OPT.filter((key) => !+k.amt[key] && !k._open[key] && padKey !== key);
+    $("amts").innerHTML = ITEMS.map(([key, l]) => {
+      if (key === "hoken" && hideHoken) return "";
+      if (closed.includes(key)) return "";
+      const pays = PAY_OK[key] || PAYS;
+      if (!pays.includes(k.pay[key])) k.pay[key] = "現金";
+      const a = +k.amt[key] || 0;
+      if (key === "hoken" && lockHoken) return '<div class="arow muted" data-k="hoken"><div class="ahead"><span class="alabel">自己負担金（保険）</span><span class="note">'.concat(esc(hk), 'は窓口負担なし</span></div><button type="button" class="link" data-use="1">健康保険を併用した場合は入力する</button></div>');
+      const ps = PRESETS[key] || [];
+      const isPad = padKey === key;
+      return '<div class="arow'.concat(a ? " has" : "", '" data-k="').concat(key, '">\n   <div class="ahead"><span class="alabel">').concat(l, '</span><span class="aval num">').concat(a ? yen(a) : "—", "</span>").concat(a ? '<button type="button" class="aclr" data-clr="1" aria-label="'.concat(l, 'を消す">消す</button>') : "", '</div>\n   <div class="presets').concat(ps.length ? "" : " solo", '" style="--n:').concat(ps.length + 1, '">').concat(ps.map((p) => '<button type="button" class="pre'.concat(a === p ? " on" : "", '" data-p="').concat(p, '">').concat(yen(p), "</button>")).join(""), '<button type="button" class="pre other').concat(isPad || a && !ps.includes(a) ? " on" : "", '" data-pad="1">').concat(ps.length ? "その他" : "金額を入力", "</button></div>\n   ").concat(isPad ? '<div class="pad"><div class="pdisp num">'.concat(padVal ? yen(+padVal) : "¥0", '</div><div class="pkeys">').concat(["7", "8", "9", "4", "5", "6", "1", "2", "3", "00", "0", "←"].map((x) => '<button type="button" data-key="'.concat(x, '">').concat(x, "</button>")).join(""), '</div><div class="pact"><button type="button" data-key="C">クリア</button><button type="button" class="on" data-key="OK">決定</button></div></div>') : "", "\n   ").concat(a ? '<div class="row pay" role="group" aria-label="'.concat(l, 'の支払い方法">').concat(pays.map((p) => '<button type="button" data-pay="'.concat(p, '" class="').concat(k.pay[key] === p ? "on" : "", '">').concat(p, "</button>")).join(""), "</div>") : "", "\n   ").concat(key === "card" && a ? '<div class="row chips" style="margin-top:8px"><span class="note" style="align-self:center">購入</span>'.concat(["新規", "再購入"].map((t) => '<button type="button" data-ct="'.concat(t, '" class="').concat(k.cardType === t ? "on" : "", '">').concat(t, "</button>")).join(""), "</div>") : "", "\n  </div>");
+    }).join("") + (closed.length ? '<div class="addrow">'.concat(closed.map((key) => '<button type="button" data-open="'.concat(key, '">＋ ').concat(ITEMS.find((x) => x[0] === key)[1], "</button>")).join(""), "</div>") : "");
+  }
   $("amts").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b || !k) return;
@@ -920,8 +872,8 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         padKey = b.dataset.open;
         padVal = "";
       }
-      drawAmts2();
-      drawKai2();
+      drawAmts();
+      drawKai();
       return;
     }
     const row = b.closest(".arow"), key = row && row.dataset.k;
@@ -956,14 +908,14 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         padKey = "";
       } else if (padVal.length < 7) padVal = (padVal + x).replace(/^0+/, "");
     }
-    drawAmts2();
-    drawKai2();
+    drawAmts();
+    drawKai();
   });
   $("checks").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (b) {
       k.chk[b.dataset.k] = !k.chk[b.dataset.k];
-      drawKai2();
+      drawKai();
     }
   });
   $("k-editUke").onclick = () => {
@@ -972,14 +924,14 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     u = Object.assign(blankU(), JSON.parse(JSON.stringify(r)));
     setUFields();
     $("u-msg").textContent = "受付内容を直しています。保存すると会計画面に戻ります。";
-    drawUke2();
-    show2("uke");
+    drawUke();
+    show("uke");
   };
   let cancelArm = false;
   $("k-cancel").onclick = async () => {
     if (!cancelArm) {
       cancelArm = true;
-      drawKai2();
+      drawKai();
       return;
     }
     cancelArm = false;
@@ -990,18 +942,18 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const qi = queue.findIndex((q) => q.action === "saveVisit" && q.data.visit.id === id);
     if (qi >= 0 && r && !r._saved) {
       queue.splice(qi, 1);
-      saveQ2();
+      saveQ();
     } else {
       try {
         const res = await call("deleteVisit", { id });
         if (!res.ok) throw new Error(res.error);
       } catch (err) {
         queue.push({ qid: uid("q"), action: "deleteVisit", data: { id } });
-        saveQ2();
+        saveQ();
       }
     }
-    cacheDay2();
-    drawAll2();
+    cacheDay();
+    drawAll();
   };
   $("k-save").onclick = async () => {
     const m = $("k-msg"), S = isS(k), warn = (t) => m.innerHTML = '<span class="warn">'.concat(t, "</span>");
@@ -1030,34 +982,62 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       k = null;
     }, warn);
     $("k-save").disabled = false;
-    drawAll2();
+    drawAll();
     if (ok) scrollTo(0, 0);
   };
+  function drawList() {
+    const done = rows.filter((r) => r.status !== "受付"), vis = done.filter((r) => !isS(r)), t = done.reduce((a, r) => a + sum(r), 0);
+    const w = rows.length - done.length;
+    $("listKpi").innerHTML = '<div class="hl">来院数（会計済）<b>'.concat(vis.length, "</b></div><div>会計待ち<b>").concat(w, "</b></div><div>売上合計<b>").concat(yen(t), "</b></div><div>無料相談のみ<b>").concat(done.length - vis.length, "</b></div>") + STAFF.map((s) => "<div>".concat(s, "<b>").concat(vis.filter((r) => r.staff === s).length, '<small style="font-size:14px"> 人</small></b></div>')).join("");
+    $("failedBox").innerHTML = failed.length ? '<div class="dupbox"><h3>送信できなかった記録</h3>'.concat(failed.map((q, i) => '<div class="dupg"><span>'.concat(esc(q.data.visit ? q.data.visit.name + " 様（" + (q.data.visit.time || "") + "）" : q.action), '</span><span class="warn" style="font-size:14px">').concat(esc(q.error), '</span><button data-fix="').concat(i, '">直して送り直す</button><button data-drop="').concat(i, '">取り消す</button></div>')).join(""), "</div>") : "";
+    $("listBody").innerHTML = rows.map((r) => {
+      const pays = [...new Set(AMT.filter((key) => {
+        var _a;
+        return (_a = r.amt) == null ? void 0 : _a[key];
+      }).map((key) => r.pay[key]))].join("・");
+      const ck = Object.keys(r.chk || {}).filter((key) => r.chk[key]).map((key) => CL[key]).join("、");
+      const kb = isS(r) ? "無料相談のみ".concat(r.after ? "（" + r.after + "）" : "") : r.kubun + (r.newR ? "（".concat(r.newR, "）") : "") + (r.reR ? "（".concat(r.reR, "）") : "") + (r.hoken && r.hoken !== "健康保険" ? "・".concat(r.hoken) : "");
+      return '<tr><td class="num">'.concat(esc(r.time), "</td><td>").concat(r.status === "受付" ? '<span class="badge">会計待ち</span>' : "会計済").concat(r._pending ? ' <span class="badge">未送信</span>' : "", '</td><td class="num">').concat(esc(r.pid || "—"), "</td><td>").concat(esc(r.name), "</td><td>").concat(esc(r.staff || "—"), "</td><td>").concat(esc(kb), '</td><td class="r num">').concat(r.status === "受付" || isS(r) ? "—" : yen(sum(r)), "</td><td>").concat(esc(pays), '</td><td style="white-space:normal;min-width:180px;font-size:13px">').concat(esc(ck), '</td><td><button data-e="').concat(esc(r.id), '">').concat(r.status === "受付" ? "会計する" : "直す", "</button></td></tr>");
+    }).join("") || '<tr><td colspan="10">まだ受付がありません</td></tr>';
+  }
   $("v-list").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.dataset.e) openKai2(b.dataset.e);
+    if (b.dataset.e) openKai(b.dataset.e);
     if (b.dataset.fix) {
       const q = failed.splice(+b.dataset.fix, 1)[0];
-      saveQ2();
+      saveQ();
       if (q.data.visit) {
-        upsertRow2(q.data.visit);
+        upsertRow(q.data.visit);
         if (q.data.visit.status === "受付") {
           u = Object.assign(blankU(), q.data.visit);
           setUFields();
-          drawUke2();
-          show2("uke");
-        } else openKai2(q.data.visit.id);
+          drawUke();
+          show("uke");
+        } else openKai(q.data.visit.id);
       }
     }
     if (b.dataset.drop) {
       failed.splice(+b.dataset.drop, 1);
-      saveQ2();
-      drawList2();
+      saveQ();
+      drawList();
     }
   });
   let editId = "";
-  $("cq").oninput = drawCust2;
+  function drawCust() {
+    const temps = customers.filter((c) => c.src === "T");
+    const sug = temps.map((t) => ({ t, ms: customers.filter((c) => c.src === "M" && normName(c.name) === normName(t.name)) }));
+    $("dups").innerHTML = "<h3>無料相談で登録した方（患者番号なし）</h3>" + (temps.length ? sug.map(({ t, ms }) => '<div class="dupg"><span>'.concat(esc(t.name), " 様").concat(t.kana ? " " + esc(t.kana) : "", "</span>").concat(ms.length ? ms.map((m) => '<button data-link="'.concat(esc(t.cid), '" data-pid="').concat(esc(m.pid), '">患者番号 ').concat(esc(m.pid), "（").concat(esc(m.name), " 様）につなぐ</button>")).join("") : '<span class="note">マスタに同じ氏名の方はまだいません</span>', '<button data-edit="').concat(esc(t.cid), '">直す／番号でつなぐ</button></div>')).join("") : '<p class="note" style="margin:0">いません。</p>') + '<p class="note" style="margin:8px 0 0">あとで患者番号ができたら、「つなぐ」でマスタの方とひとつにします（患者番号と氏名の一致が必要です）。</p>';
+    const q = $("cq").value;
+    const list = normName(q) ? findC(q) : customers.filter((c) => c.src === "M").slice().sort((a, b) => (b.last || "").localeCompare(a.last || "") || +b.pid - +a.pid);
+    $("custBody").innerHTML = list.slice(0, 200).map((c) => '<tr><td class="num">'.concat(esc(c.pid || "—"), "</td><td>").concat(esc(c.name), '</td><td class="kn">').concat(esc(c.kana), "</td><td>").concat(esc(c.tanto || ""), "</td><td>").concat(esc(c.hoken || "")).concat(c.prepaid ? "・カード" : "", '</td><td class="r num">').concat(c.visits || 0, '</td><td class="num">').concat(esc(c.last || "—"), "</td><td>").concat(c.src === "T" ? '<button data-edit="'.concat(esc(c.cid), '">直す</button>') : "", "</td></tr>")).join("") || '<tr><td colspan="8">見つかりません</td></tr>';
+    $("custNote").textContent = (list.length > 200 ? "".concat(list.length, "件中200件を表示しています。検索で絞り込んでください。") : "") + "　マスタの方の氏名・住所などは、これまでどおり顧客管理データ（CSV→マスタを更新）で直してください。来院回数は会計入力での回数です。";
+    const e = editId && cById(editId);
+    const eb = $("editBox");
+    eb.hidden = !e;
+    if (e) eb.innerHTML = '<b style="width:100%">'.concat(esc(e.name), ' 様（無料相談で登録）</b><div><label class="fld" for="e-name">氏名（必須）</label><input id="e-name" type="text" value="').concat(esc(e.name), '" style="width:220px"></div><div><label class="fld" for="e-kana">フリガナ（カタカナ）</label><input id="e-kana" type="text" value="').concat(esc(e.kana), '" style="width:220px"></div><button id="e-save" class="on">保存</button><div><label class="fld" for="e-pid">患者番号でつなぐ</label><input id="e-pid" class="num" type="text" inputmode="numeric" style="width:150px"></div><button id="e-link">つなぐ</button><button id="e-cancel">やめる</button><span class="msg" id="e-msg" style="width:100%"></span>');
+  }
+  $("cq").oninput = drawCust;
   $("v-cust").addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -1094,13 +1074,13 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         return;
       }
       editId = b.dataset.edit;
-      drawCust2();
+      drawCust();
       $("editBox").scrollIntoView({ block: "nearest" });
       return;
     }
     if (b.id === "e-cancel") {
       editId = "";
-      drawCust2();
+      drawCust();
       return;
     }
     if (b.id === "e-link") {
@@ -1125,14 +1105,14 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       try {
         const res = await call("updateCustomer", { cid: editId, name, kana });
         if (!res.ok) throw new Error(res.error);
-        upsertCustomer2(res.customer);
+        upsertCustomer(res.customer);
         rows.forEach((r) => {
           if (r.cid === editId) r.name = name;
         });
         editId = "";
-        cacheDay2();
+        cacheDay();
         msg("保存しました");
-        drawAll2();
+        drawAll();
       } catch (err) {
         emsg('<span class="warn">保存できませんでした：'.concat(esc(netErr(err) ? "サーバーにつながりません" : err.message), "</span>"));
       }
@@ -1149,22 +1129,42 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     ["対面での集客営業", [["AZ", "体験カード配布"], ["BA", "チラシ配布"], ["BB", "無料相談"], ["BC", "Google口コミカード配布"]]]
   ];
   let closeArm = "";
+  function dayVals() {
+    return { staff: $("d-staff").value, resv: $("d-resv").value, bank: $("d-bank").value, flyer: $("d-flyer").value };
+  }
+  function drawClose() {
+    ["staff", "resv", "bank", "flyer"].forEach((key) => {
+      var _a;
+      const el = $("d-" + key);
+      if (document.activeElement !== el) el.value = (_a = day[key]) != null ? _a : "";
+    });
+    const c = calcDay(rows, dayVals());
+    const fmt = (v, t) => t === "y" ? yen(v) : t === "p" ? (v * 100).toFixed(1) + "%" : v;
+    const [y, m] = date.split("-").map(Number);
+    const w = rows.filter((r) => r.status === "受付");
+    $("closeWait").innerHTML = w.length ? '<div class="dupbox"><h3>会計が済んでいない方が '.concat(w.length, '人います</h3><p class="note" style="margin:0">').concat(w.map((r) => esc(r.name) + " 様（" + esc(r.time) + " 受付）").join("、"), '</p><p class="note">会計するか、来院されなかった場合は「会計」タブで受付を取り消してから反映してください。</p></div>') : "";
+    $("closeTitle").textContent = "販売データ「".concat(y, "年").concat(m, "月」の").concat(+date.slice(8), "日の行に入る値");
+    $("closeKpi").innerHTML = "<div>現金総売上<b>".concat(yen(c.C), "</b></div><div>銀行入金<b>").concat(yen(c.I), '</b></div><div class="').concat(c.J ? "" : "hl", '">過不足<b class="').concat(c.J ? "warn" : "", '">').concat(c.J > 0 ? "+" : "").concat(yen(c.J), "</b></div><div>来院数<b>").concat(c.V, "</b></div>");
+    $("map").innerHTML = MAP.map(([g, items]) => '<div class="grp"><h3>'.concat(g, "</h3>").concat(items.map(([col, l, t, auto]) => '<div><span class="col">'.concat(col, '</span><span class="k">').concat(l, '</span><span class="num ').concat(auto ? "f" : "", '">').concat(fmt(c[col], t)).concat(auto ? "（自動）" : "", "</span></div>")).join(""), "</div>")).join("") + '<div class="grp"><h3>記録のみ（販売データに列なし）</h3><div><span class="k">心身堂商品券での支払い（レセコンは0円）</span><span class="num">'.concat(yen(c.ken), '</span></div><div><span class="k">自賠責の来院</span><span class="num">').concat(c.jb, '</span></div><div><span class="k">労災の来院</span><span class="num">').concat(c.rs, '</span></div><div><span class="k">自費診療のみの来院</span><span class="num">').concat(c.jh, '</span></div><div><span class="k">無料相談のみ（うち次回予約あり）</span><span class="num">').concat(c.sd, "（").concat(c.sdY, '）</span></div><div><span class="k">クーポン・割引チラシ利用</span><span class="num">').concat(c.cp, '</span></div><div><span class="k">心身堂新聞配布</span><span class="num">').concat(c.sb, "</span></div></div>");
+    $("send").textContent = closeArm === "diff" ? "過不足があるまま反映する" : closeArm === "over" ? "上書きして反映する" : mode === "本番" ? "販売データへ反映する" : "販売データ（テスト用シート）へ反映する";
+    $("closedInfo").textContent = day.closedAt ? "前回の反映：".concat(day.closedAt, "（").concat(day.closedTo, "）") : "";
+  }
   ["staff", "resv", "bank", "flyer"].forEach((key) => $("d-" + key).addEventListener("input", () => {
     day[key] = $("d-" + key).value;
     closeArm = "";
-    cacheDay2();
-    drawClose2();
+    cacheDay();
+    drawClose();
   }));
   $("send").onclick = async () => {
     const msg = (t) => $("closeMsg").innerHTML = t;
     if (queue.length) return msg('<span class="warn">未送信の記録が'.concat(queue.length, "件あります。つながって送信が終わってから反映してください。</span>"));
     if (rows.some((r) => r.status === "受付")) return msg('<span class="warn">会計が済んでいない方がいます（上の一覧）。</span>');
-    const d = dayVals2();
-    const c = calcDay2(rows, d);
+    const d = dayVals();
+    const c = calcDay(rows, d);
     if (d.bank === "" || d.staff === "") return msg('<span class="warn">出勤スタッフ数と銀行入金を入れてください</span>');
     if (c.J && closeArm !== "diff" && closeArm !== "over") {
       closeArm = "diff";
-      drawClose2();
+      drawClose();
       return msg('<span class="warn">過不足が '.concat(yen(c.J), " あります。数え直すか、理由を確認してください。このまま反映する場合はもう一度押してください。</span>"));
     }
     $("send").disabled = true;
@@ -1175,14 +1175,14 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       if (res.pending) return msg('<span class="warn">会計が済んでいない方がいます：'.concat(esc(res.pending.join("、")), "</span>"));
       if (res.needConfirm) {
         closeArm = "over";
-        drawClose2();
+        drawClose();
         return msg('<span class="warn">'.concat(esc(res.target), "の").concat(+date.slice(8), '日の行に、すでに違う数字が入っています。</span><div class="scroll" style="margin-top:6px"><table class="list"><tr><th>列</th><th>項目</th><th class="r">いまの値</th><th class="r">反映する値</th></tr>').concat(res.existing.map((x) => "<tr><td>".concat(esc(x.col), "</td><td>").concat(esc(x.label), '</td><td class="r num">').concat(esc(x.old), '</td><td class="r num">').concat(esc(x.new), "</td></tr>")).join(""), '</table></div><p class="note">上書きしてよければ、もう一度ボタンを押してください。</p>'));
       }
       closeArm = "";
       day.closedAt = "たった今";
       day.closedTo = res.target;
-      cacheDay2();
-      drawClose2();
+      cacheDay();
+      drawClose();
       msg("".concat(esc(res.target), "に反映しました（").concat(res.written, "項目）。").concat(res.reAdded ? "マスタに見つからなかった新患 ".concat(res.reAdded, "人を追加し直しました。") : ""));
     } catch (err) {
       msg('<span class="warn">反映できませんでした：'.concat(esc(netErr(err) ? "サーバーにつながりません" : err.message), "</span>"));
@@ -1218,16 +1218,35 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     }
     monthCheck(true);
   };
+  function drawAll() {
+    drawUke();
+    drawKai();
+    drawList();
+    drawCust();
+    drawClose();
+    drawStatus();
+    drawSearch();
+  }
+  function show(v) {
+    document.querySelectorAll(".view").forEach((x) => x.classList.toggle("show", x.id === "v-" + v));
+    document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+    cancelArm = false;
+    if (v === "kai") drawKai();
+    if (v === "list") drawList();
+    if (v === "cust") drawCust();
+    if (v === "close") drawClose();
+    scrollTo(0, 0);
+  }
   $("tabs").onclick = (e) => {
     const b = e.target.closest("button");
-    if (b) show2(b.dataset.v);
+    if (b) show(b.dataset.v);
   };
   $("reload").onclick = load;
-  drawUke2();
-  drawStatus2();
-  if (!cfg.key || !cfg.url || cfg.url === "__GAS_URL__") showSetup2();
+  drawUke();
+  drawStatus();
+  if (!cfg.key || !cfg.url || cfg.url === "__GAS_URL__") showSetup();
   else load();
-}
+})();
 
 window.__ssdReady=true;
 </script>
