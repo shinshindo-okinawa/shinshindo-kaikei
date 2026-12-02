@@ -119,6 +119,7 @@ button.opt.on::before{background:currentColor}
 .kenbox{margin-top:10px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;background:var(--panel)}
 .kenbox .presets{margin-top:6px}.kenrest{margin:8px 0 0}
 button.kenlink{margin-top:4px;font-weight:700}
+.paylabel{font-size:14px;color:var(--sub);margin:10px 0 4px}.paylabel b{color:var(--ink)}
 .presets{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:6px}.presets.solo{grid-template-columns:minmax(0,220px)}
 @media(max-width:600px){.presets{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .pre{font-family:Manrope,"Noto Sans JP",sans-serif;font-size:16px;font-weight:700;min-height:50px;padding:4px}
@@ -940,16 +941,20 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       const ps = PRESETS[key] || [];
       const isPad = padKey === key;
       const padHtml = '<div class="pad"><div class="pdisp num">'.concat(padVal ? yen(+padVal) : "¥0", '</div><div class="pkeys">').concat(["7", "8", "9", "4", "5", "6", "1", "2", "3", "00", "0", "←"].map((x) => '<button type="button" data-key="'.concat(x, '">').concat(x, "</button>")).join(""), '</div><div class="pact"><button type="button" data-key="C">クリア</button><button type="button" class="on" data-key="OK">決定</button></div></div>');
-      let kenHtml = "";
-      if (a && KEN_K.includes(key) && k.pay[key] !== "商品券") {
-        const kn = +k.ken[key] || 0, kPad = padKey === "ken:" + key;
-        if (!kn && !k._kenOpen[key] && !kPad) kenHtml = '<button type="button" class="link kenlink" data-kopen="1">＋ 一部を商品券で払う</button>';
+      let kenHtml = "", kn = 0, full = false;
+      if (a && KEN_K.includes(key)) {
+        full = k.pay[key] === "商品券";
+        kn = full ? a : +k.ken[key] || 0;
+        const kPad = padKey === "ken:" + key;
+        if (!kn && !k._kenOpen[key] && !kPad) kenHtml = '<button type="button" class="link kenlink" data-kopen="1">＋ 心身堂商品券を使う</button>';
         else {
-          const kps = [1e3, 2e3, 3e3, 4e3, 5e3, 6e3].filter((p) => p < a);
-          kenHtml = '<div class="kenbox"><div class="ahead"><span class="alabel">うち商品券</span><span class="aval num">'.concat(kn ? yen(kn) : "—", '</span><button type="button" class="aclr" data-kclr="1">やめる</button></div>\n    <div class="presets" style="--n:').concat(kps.length + 1, '">').concat(kps.map((p) => '<button type="button" class="pre'.concat(kn === p ? " on" : "", '" data-kp="').concat(p, '">').concat(yen(p), "</button>")).join(""), '<button type="button" class="pre other').concat(kPad || kn && !kps.includes(kn) ? " on" : "", '" data-kpad="1">その他</button></div>\n    ').concat(kPad ? padHtml : "", '<p class="note kenrest">').concat(kn ? '残り <b class="num">'.concat(yen(a - kn), "</b> を「").concat(esc(k.pay[key]), "」で支払い（上のボタンで変えられます）") : "商品券で払う金額を選んでください", "</p></div>");
+          const kps = [1e3, 2e3, 3e3, 4e3, 5e3, 6e3, 7e3].filter((p) => p <= a);
+          kenHtml = '<div class="kenbox"><div class="ahead"><span class="alabel">① うち商品券</span><span class="aval num">'.concat(kn ? yen(kn) : "—", '</span><button type="button" class="aclr" data-kclr="1">商品券をやめる</button></div>\n    <div class="presets" style="--n:').concat(kps.length + 1, '">').concat(kps.map((p) => '<button type="button" class="pre'.concat(kn === p ? " on" : "", '" data-kp="').concat(p, '">').concat(p === a ? "全額 " : "").concat(yen(p), "</button>")).join(""), '<button type="button" class="pre other').concat(kPad || kn && !kps.includes(kn) ? " on" : "", '" data-kpad="1">その他</button></div>\n    ').concat(kPad ? padHtml : "", '<p class="note kenrest">').concat(!kn ? "商品券で払う金額を選んでください" : full ? "全額を商品券で支払います（レセコンは0円）" : '残り <b class="num">'.concat(yen(a - kn), "</b> の支払い方法を、下の②で選んでください"), "</p></div>");
         }
       }
-      return '<div class="arow'.concat(a ? " has" : "", '" data-k="').concat(key, '">\n   <div class="ahead"><span class="alabel">').concat(l, '</span><span class="aval num">').concat(a ? yen(a) : "—", "</span>").concat(a ? '<button type="button" class="aclr" data-clr="1" aria-label="'.concat(l, 'を消す">消す</button>') : "", '</div>\n   <div class="presets').concat(ps.length ? "" : " solo", '" style="--n:').concat(ps.length + 1, '">').concat(ps.map((p) => '<button type="button" class="pre'.concat(a === p ? " on" : "", '" data-p="').concat(p, '">').concat(yen(p), "</button>")).join(""), '<button type="button" class="pre other').concat(isPad || a && !ps.includes(a) ? " on" : "", '" data-pad="1">').concat(ps.length ? "その他" : "金額を入力", "</button></div>\n   ").concat(isPad ? padHtml : "", "\n   ").concat(a ? '<div class="row pay" role="group" aria-label="'.concat(l, 'の支払い方法">').concat(pays.map((p) => '<button type="button" data-pay="'.concat(p, '" class="').concat(k.pay[key] === p ? "on" : "", '">').concat(p, "</button>")).join(""), "</div>") : "", "\n   ").concat(kenHtml, "\n   ").concat(key === "card" && a ? '<div class="row chips" style="margin-top:8px"><span class="note" style="align-self:center">購入</span>'.concat(["新規", "再購入"].map((t) => '<button type="button" data-ct="'.concat(t, '" class="').concat(k.cardType === t ? "on" : "", '">').concat(t, "</button>")).join(""), "</div>") : "", "\n  </div>");
+      const payList = pays.filter((p) => p !== "商品券");
+      const payHtml = a && !full ? '<div class="paylabel">'.concat(kn ? '② 残り <b class="num">'.concat(yen(a - kn), "</b> の支払い方法") : "支払い方法", '</div><div class="row pay" role="group" aria-label="').concat(l, 'の支払い方法">').concat(payList.map((p) => '<button type="button" data-pay="'.concat(p, '" class="').concat(k.pay[key] === p ? "on" : "", '">').concat(p, "</button>")).join(""), "</div>") : "";
+      return '<div class="arow'.concat(a ? " has" : "", '" data-k="').concat(key, '">\n   <div class="ahead"><span class="alabel">').concat(l, '</span><span class="aval num">').concat(a ? yen(a) : "—", "</span>").concat(a ? '<button type="button" class="aclr" data-clr="1" aria-label="'.concat(l, 'を消す">消す</button>') : "", '</div>\n   <div class="presets').concat(ps.length ? "" : " solo", '" style="--n:').concat(ps.length + 1, '">').concat(ps.map((p) => '<button type="button" class="pre'.concat(a === p ? " on" : "", '" data-p="').concat(p, '">').concat(yen(p), "</button>")).join(""), '<button type="button" class="pre other').concat(isPad || a && !ps.includes(a) ? " on" : "", '" data-pad="1">').concat(ps.length ? "その他" : "金額を入力", "</button></div>\n   ").concat(isPad ? padHtml : "", "\n   ").concat(kenHtml, "\n   ").concat(payHtml, "\n   ").concat(key === "card" && a ? '<div class="row chips" style="margin-top:8px"><span class="note" style="align-self:center">購入</span>'.concat(["新規", "再購入"].map((t) => '<button type="button" data-ct="'.concat(t, '" class="').concat(k.cardType === t ? "on" : "", '">').concat(t, "</button>")).join(""), "</div>") : "", "\n  </div>");
     }).join("") + (closed.length ? '<div class="addrow">'.concat(closed.map((key) => '<button type="button" data-open="'.concat(key, '">＋ ').concat(ITEMS.find((x) => x[0] === key)[1], "</button>")).join(""), "</div>") : "");
   }
   $("amts").addEventListener("click", (e) => {
@@ -970,28 +975,54 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     if (!key) return;
     k.ken = k.ken || {};
     k._kenOpen = k._kenOpen || {};
+    const prevA = +k.amt[key] || 0, wasFull = k.pay[key] === "商品券";
+    const unFull = () => {
+      if (k.pay[key] === "商品券") k.pay[key] = "現金";
+    };
+    const setKen = (n) => {
+      const a = +k.amt[key] || 0;
+      if (n >= a && n) {
+        k.pay[key] = "商品券";
+        delete k.ken[key];
+      } else {
+        unFull();
+        if (n) k.ken[key] = n;
+        else delete k.ken[key];
+      }
+    };
     const kenFix = () => {
       const a = +k.amt[key] || 0;
-      if (!a || k.pay[key] === "商品券" || (+k.ken[key] || 0) >= a) {
+      if (!a) {
         delete k.ken[key];
+        unFull();
         if (padKey === "ken:" + key) padKey = "";
+        return;
       }
+      if (wasFull && a !== prevA) {
+        unFull();
+        if (prevA < a) {
+          k.ken[key] = prevA;
+          k._kenOpen[key] = true;
+        }
+      }
+      if ((+k.ken[key] || 0) >= a) delete k.ken[key];
     };
     if (b.dataset.kopen) {
       k._kenOpen[key] = true;
     } else if (b.dataset.kp) {
-      const p = +b.dataset.kp;
-      k.ken[key] = +k.ken[key] === p ? 0 : p;
+      const p = +b.dataset.kp, cur = k.pay[key] === "商品券" ? +k.amt[key] : +k.ken[key] || 0;
+      setKen(cur === p ? 0 : p);
       if (padKey === "ken:" + key) padKey = "";
     } else if (b.dataset.kpad) {
       if (padKey === "ken:" + key) {
         padKey = "";
       } else {
         padKey = "ken:" + key;
-        padVal = String(+k.ken[key] || "");
+        padVal = String(k.pay[key] === "商品券" ? +k.amt[key] : +k.ken[key] || "");
       }
     } else if (b.dataset.kclr) {
       delete k.ken[key];
+      unFull();
       k._kenOpen[key] = false;
       if (padKey === "ken:" + key) padKey = "";
     } else if (b.dataset.key && padKey === "ken:" + key) {
@@ -999,12 +1030,8 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       if (x === "←") padVal = padVal.slice(0, -1);
       else if (x === "C") padVal = "";
       else if (x === "OK") {
-        const n = +padVal || 0, a = +k.amt[key] || 0;
         padKey = "";
-        if (n >= a && n) {
-          k.pay[key] = "商品券";
-          delete k.ken[key];
-        } else k.ken[key] = n;
+        setKen(+padVal || 0);
       } else if (padVal.length < 7) padVal = (padVal + x).replace(/^0+/, "");
     } else if (b.dataset.use) {
       k._useHoken = true;
