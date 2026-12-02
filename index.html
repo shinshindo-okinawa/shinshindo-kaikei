@@ -174,7 +174,11 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
     <label class="fld">来院</label>
     <div class="row chips" id="kubun"></div>
     <div class="sub" id="newBox" hidden><p>新患の来院理由</p><div class="row chips" id="newR"></div>
-     <div class="checks" style="margin-top:8px"><button type="button" id="web">WEB予約での来院</button></div></div>
+     <div class="checks" style="margin-top:8px"><button type="button" id="web">WEB予約での来院</button></div>
+     <div class="row nbox" style="margin-top:12px;gap:12px 24px;align-items:flex-start">
+      <div><label class="fld" for="birth">生年月日（必須・数字8桁）</label><input type="text" id="birth" inputmode="numeric" autocomplete="off" placeholder="例：19800115" style="width:220px"><div class="note" id="birthNote" style="margin-top:4px"></div></div>
+      <div><label class="fld">性別（必須）</label><div class="row chips" id="sex"></div></div>
+     </div></div>
     <div class="sub" id="reBox" hidden><p>再患の来院理由</p><div class="row chips" id="reR"></div></div>
     <label class="fld" style="margin-top:10px">保険の種類</label>
     <div class="row chips" id="hoken"></div>
@@ -341,6 +345,22 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     return "".concat(String(n.getHours()).padStart(2, "0"), ":").concat(String(n.getMinutes()).padStart(2, "0"));
   };
   const isS = (r) => r.mode === "soudan";
+  const parseBirth = (t) => {
+    const s = String(t || "").normalize("NFKC").trim();
+    let m = s.match(/^(\d{4})(\d{2})(\d{2})$/) || s.match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/);
+    if (!m) return "";
+    const y = +m[1], mo = +m[2], d = +m[3], dt = new Date(y, mo - 1, d);
+    if (y < 1900 || dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d || dt > /* @__PURE__ */ new Date()) return "";
+    return "".concat(y, "/").concat(String(mo).padStart(2, "0"), "/").concat(String(d).padStart(2, "0"));
+  };
+  const ageOf = (b) => {
+    const m = String(b || "").match(/^(\d{4})\/(\d{2})\/(\d{2})$/);
+    if (!m) return "";
+    const n = /* @__PURE__ */ new Date();
+    let a = n.getFullYear() - m[1];
+    if (n.getMonth() + 1 < +m[2] || n.getMonth() + 1 === +m[2] && n.getDate() < +m[3]) a--;
+    return a;
+  };
   const sum = (r) => AMT.reduce((a, k2) => {
     var _a;
     return a + (+((_a = r.amt) == null ? void 0 : _a[k2]) || 0);
@@ -415,7 +435,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   let customers = [], rows = [], day = {}, mode = "テスト";
   let queue = ls.get("ssd-queue", []), failed = ls.get("ssd-failed", []);
   let online = true;
-  const blankU = () => ({ id: null, mode: "kaikei", cid: null, pid: "", name: "", kana: "", kubun: "既存", newR: "", web: false, reR: "", hoken: "健康保険", staff: "", chk: {}, amt: {}, pay: {} });
+  const blankU = () => ({ id: null, mode: "kaikei", cid: null, pid: "", name: "", kana: "", kubun: "既存", newR: "", web: false, reR: "", hoken: "健康保険", staff: "", chk: {}, amt: {}, pay: {}, birth: "", sex: "" });
   let u = blankU();
   let selId = null, k = null;
   let goNext = false;
@@ -652,6 +672,8 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     chips($("cR"), NEWR, () => u.newR, (v) => u.newR = u.newR === v ? "" : v, drawUke);
     chips($("hoken"), HOKEN, () => u.hoken, (v) => u.hoken = v, drawUke);
     chips($("u-staff"), STAFF, () => u.staff, (v) => u.staff = u.staff === v ? "" : v, drawUke);
+    chips($("sex"), ["男", "女"], () => u.sex, (v) => u.sex = u.sex === v ? "" : v, drawUke);
+    drawBirthNote();
     $("newBox").hidden = u.kubun !== "新患";
     $("reBox").hidden = u.kubun !== "再患";
     $("web").classList.toggle("on", !!u.web);
@@ -673,6 +695,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("u-save").textContent = u.id ? "受付内容を保存する" : "受付する";
     $("u-next").hidden = !!u.id;
     $("u-next").classList.toggle("on", goNext);
+  }
+  function drawBirthNote() {
+    const b = parseBirth(u.birth);
+    $("birthNote").innerHTML = b ? "".concat(b, "（").concat(ageOf(b), "歳）") : u.birth ? '<span class="warn">正しい生年月日を数字8桁で入れてください（例：19800115）</span>' : "";
   }
   function drawSearch() {
     const q = $("csearch").value;
@@ -701,6 +727,19 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("pid").value = u.pid || "";
     $("pname").value = u.name || "";
     $("pkana").value = u.kana || "";
+    $("birth").value = u.birth || "";
+  };
+  $("birth").oninput = (e) => {
+    u.birth = e.target.value.trim();
+    drawBirthNote();
+  };
+  $("birth").onblur = (e) => {
+    const b = parseBirth(e.target.value);
+    if (b) {
+      u.birth = b;
+      e.target.value = b;
+    }
+    drawBirthNote();
   };
   $("pid").oninput = (e) => {
     u.pid = e.target.value.trim();
@@ -757,6 +796,13 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     u.pid = normPid(u.pid);
     if (!S && !u.pid) return warn("患者番号を入れてください");
     if (!S && u.kubun === "新患" && !u.newR) return warn("新患の来院理由を選んでください");
+    if (!S && u.kubun === "新患") {
+      const b = parseBirth(u.birth);
+      if (!b) return warn("新患の方の生年月日を、数字8桁で入れてください（例：19800115）");
+      u.birth = b;
+      $("birth").value = b;
+      if (!u.sex) return warn("新患の方の性別を選んでください");
+    }
     if (!S && u.kubun === "再患" && !u.reR) return warn("再患の来院理由を選んでください");
     if (u.pid && !u.cid) {
       const mm = customers.find((x) => x.src === "M" && x.pid === u.pid);
@@ -779,6 +825,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         v.web = false;
       }
       if (v.kubun !== "再患") v.reR = "";
+    }
+    if (S || v.kubun !== "新患") {
+      v.birth = "";
+      v.sex = "";
     }
     if (!v.cid) v.cid = u.pid ? "M" + u.pid : uid("tmp-");
     delete v._pending;
@@ -838,7 +888,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       return;
     }
     const S = isS(k), c = cById(k.cid);
-    $("k-head").innerHTML = '<div class="kname">'.concat(esc(k.name), ' 様</div><div class="note">').concat(esc(k.pid || "番号なし"), "・").concat(S ? "無料相談のみ" : esc(k.kubun) + (k.newR ? "（" + esc(k.newR) + "）" : "") + (k.reR ? "（" + esc(k.reR) + "）" : "") + "・" + esc(k.hoken)).concat(k.chk.tojitsu ? "・当日予約" : "").concat(k.isNew || !c && k.pid ? "・<b>新患（会計でマスタに追加）</b>" : "").concat(c && c.src === "M" && c.prepaid ? "・Wellnessカードあり" : "", "</div>");
+    $("k-head").innerHTML = '<div class="kname">'.concat(esc(k.name), ' 様</div><div class="note">').concat(esc(k.pid || "番号なし"), "・").concat(S ? "無料相談のみ" : esc(k.kubun) + (k.newR ? "（" + esc(k.newR) + "）" : "") + (k.reR ? "（" + esc(k.reR) + "）" : "") + "・" + esc(k.hoken)).concat(k.chk.tojitsu ? "・当日予約" : "").concat(!S && k.kubun === "新患" && k.birth ? "・" + esc(k.birth) + "（" + ageOf(k.birth) + "歳）" : "").concat(!S && k.kubun === "新患" && k.sex ? "・" + esc(k.sex) : "").concat(k.isNew || !c && k.pid ? "・<b>新患（会計でマスタに追加）</b>" : "").concat(c && c.src === "M" && c.prepaid ? "・Wellnessカードあり" : "", "</div>");
     chips($("k-staff"), STAFF, () => k.staff, (v) => {
       k.staff = v;
       drawAmts();
