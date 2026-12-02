@@ -341,6 +341,52 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     }
   } };
   const ymd = (d) => "".concat(d.getFullYear(), "-").concat(String(d.getMonth() + 1).padStart(2, "0"), "-").concat(String(d.getDate()).padStart(2, "0"));
+  const idb = /* @__PURE__ */ (() => {
+    let dbp = null;
+    const open = () => dbp || (dbp = new Promise((res, rej) => {
+      try {
+        const r = indexedDB.open("ssd-kaikei", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("kv");
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      } catch (e) {
+        rej(e);
+      }
+    }));
+    return {
+      get: async (k2) => {
+        try {
+          const db = await open();
+          return await new Promise((res, rej) => {
+            const q = db.transaction("kv").objectStore("kv").get(k2);
+            q.onsuccess = () => res(q.result);
+            q.onerror = () => rej(q.error);
+          });
+        } catch (e) {
+          return void 0;
+        }
+      },
+      set: async (k2, v) => {
+        try {
+          const db = await open();
+          await new Promise((res, rej) => {
+            const t = db.transaction("kv", "readwrite");
+            t.objectStore("kv").put(v, k2);
+            t.oncomplete = () => res();
+            t.onerror = () => rej(t.error);
+          });
+        } catch (e) {
+        }
+      }
+    };
+  })();
+  const debounce = (fn, ms) => {
+    let t = 0;
+    return (...a) => {
+      clearTimeout(t);
+      t = setTimeout(() => fn(...a), ms);
+    };
+  };
   const hm = () => {
     const n = /* @__PURE__ */ new Date();
     return "".concat(String(n.getHours()).padStart(2, "0"), ":").concat(String(n.getMinutes()).padStart(2, "0"));
@@ -434,6 +480,57 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   let cfg = ls.get("ssd-cfg", { url: DEFAULT_API_URL, key: "" });
   let date = ymd(/* @__PURE__ */ new Date());
   let customers = [], rows = [], day = {}, mode = "テスト";
+  const CUST_COLS = ["cid", "src", "pid", "name", "kana", "tanto", "hoken", "prepaid", "first", "visits", "last"];
+  let byCid = /* @__PURE__ */ new Map(), byPid = /* @__PURE__ */ new Map(), custDay = "", custSorted = null, custShow = 50;
+  const mkCust = (o) => {
+    o.pid = o.pid == null ? "" : String(o.pid);
+    o.visits = +o.visits || 0;
+    o.last = o.last || "";
+    o.prepaid = !!o.prepaid;
+    o._n = normName(o.name);
+    o._k = normName(toKata(o.kana || ""));
+    return o;
+  };
+  const rowToCust = (r) => {
+    const o = {};
+    CUST_COLS.forEach((k2, i) => {
+      if (i < r.length) o[k2] = r[i];
+    });
+    return o;
+  };
+  function indexCust(c) {
+    byCid.set(c.cid, c);
+    if (c.pid && (c.src === "M" || c.src === "L")) {
+      const ex = byPid.get(c.pid);
+      if (!ex || ex.src !== "M" || c.src === "M") byPid.set(c.pid, c);
+    }
+  }
+  function setCustomers(list) {
+    customers = list.map(mkCust);
+    byCid = /* @__PURE__ */ new Map();
+    byPid = /* @__PURE__ */ new Map();
+    customers.forEach(indexCust);
+    custSorted = null;
+  }
+  const saveCustNow = () => idb.set("customers", { day: custDay, rows: customers.map((c) => CUST_COLS.map((k2) => k2 === "prepaid" ? c.prepaid ? 1 : 0 : c[k2])) });
+  const saveCust = debounce(saveCustNow, 800);
+  function applyDelta(list) {
+    (list || []).forEach((r) => {
+      const o = rowToCust(r), ex = byCid.get(o.cid);
+      if (ex) {
+        if (ex.pid && ex.src !== o.src) byPid.delete(ex.pid);
+        Object.assign(ex, o);
+        mkCust(ex);
+        indexCust(ex);
+      } else {
+        const c = mkCust(o);
+        customers.push(c);
+        indexCust(c);
+      }
+    });
+    custSorted = null;
+    saveCust();
+  }
   let queue = ls.get("ssd-queue", []), failed = ls.get("ssd-failed", []);
   let online = true;
   const blankU = () => ({ id: null, mode: "kaikei", cid: null, pid: "", name: "", kana: "", kubun: "既存", newR: "", web: false, reR: "", hoken: "健康保険", staff: "", chk: {}, amt: {}, pay: {}, birth: "", sex: "" });
@@ -455,7 +552,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     drawStatus();
   }
   function cacheDay() {
-    ls.set("ssd-cache-" + date, { customers, rows, day, mode });
+    ls.set("ssd-cache-" + date, { rows, day, mode });
   }
   function upsertCustomer(c, oldCid) {
     if (!c) return;
@@ -468,10 +565,20 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         if (((_b = (_a = q.data) == null ? void 0 : _a.visit) == null ? void 0 : _b.cid) === oldCid) q.data.visit.cid = c.cid;
       });
       customers = customers.filter((x) => x.cid !== oldCid);
+      byCid.delete(oldCid);
     }
-    const ex = customers.find((x) => x.cid === c.cid);
-    if (ex) Object.assign(ex, c);
-    else customers.push({ visits: 0, last: "", ...c });
+    const ex = byCid.get(c.cid);
+    if (ex) {
+      Object.assign(ex, c);
+      mkCust(ex);
+      indexCust(ex);
+    } else {
+      const n = mkCust({ visits: 0, last: "", ...c });
+      customers.push(n);
+      indexCust(n);
+    }
+    custSorted = null;
+    saveCust();
   }
   function upsertRow(v) {
     const i = rows.findIndex((r) => r.id === v.id);
@@ -496,7 +603,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         setOnline(true);
         queue.shift();
         if (!res.ok) {
-          failed.push({ ...q, error: res.conflict ? "患者番号 ".concat(res.conflict.pid, " はマスタでは「").concat(res.conflict.name, " 様」です") : res.error || "登録できませんでした" });
+          failed.push({ ...q, error: res.conflict ? "患者番号 ".concat(res.conflict.pid, " は").concat(res.conflict.src || "マスタ", "では「").concat(res.conflict.name, " 様」です") : res.error || "登録できませんでした" });
         } else if (q.action === "saveVisit") {
           upsertCustomer(res.customer, q.data.visit.cid);
           const r = rows.find((x) => x.id === res.visit.id);
@@ -530,7 +637,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       if (res.conflict) {
         revert();
         drawAll();
-        warn("患者番号 ".concat(esc(res.conflict.pid), " はマスタでは「").concat(esc(res.conflict.name), " 様」です。番号か氏名を確認してください。"));
+        warn("患者番号 ".concat(esc(res.conflict.pid), " は").concat(esc(res.conflict.src || "マスタ"), "では「").concat(esc(res.conflict.name), " 様」です。番号か氏名を確認してください。"));
         return false;
       }
       if (!res.ok) {
@@ -556,10 +663,12 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       drawAll();
     }
   }
-  async function load() {
+  async function load(force) {
     $("loadMsg").textContent = "読み込み中…";
+    const today = ymd(/* @__PURE__ */ new Date());
+    const needCust = force === true || !customers.length || custDay !== today;
     try {
-      const r = await call("bootstrap", { date });
+      const r = await call("bootstrap", { date, v: 2, withCustomers: needCust });
       if (!r.ok) {
         if (/登録されていません/.test(r.error || "")) {
           showSetup(r.error);
@@ -568,7 +677,11 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         throw new Error(r.error);
       }
       setOnline(true);
-      customers = r.customers;
+      if (r.custRows) {
+        setCustomers(r.custRows.map(rowToCust));
+        custDay = today;
+        saveCustNow();
+      } else if (r.custDelta) applyDelta(r.custDelta);
       mode = r.mode;
       day = r.day || {};
       const pend = queue.filter((q) => q.action === "saveVisit" && q.data.visit.date === date).map((q) => ({ ...q.data.visit, _pending: true }));
@@ -582,7 +695,9 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       setOnline(false);
       const c = ls.get("ssd-cache-" + date, null);
       if (c) {
-        ({ customers, rows, day, mode } = c);
+        rows = c.rows || [];
+        day = c.day || {};
+        mode = c.mode || mode;
         rows.forEach(fixRow);
       } else {
         rows = [];
@@ -653,13 +768,27 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       }
     };
   };
-  const cById = (id) => customers.find((c) => c.cid === id);
+  const cById = (id) => byCid.get(id);
   const findC = (q) => {
-    const n = normName(q), kk = toKata(n);
+    const n = normName(q);
     if (!n) return [];
-    return customers.filter((c) => c.pid && String(c.pid).startsWith(normPid(n)) || normName(c.name).includes(n) || c.kana && normName(c.kana).includes(kk));
+    const kk = toKata(n), p = /^\d+$/.test(n) ? normPid(n) : "";
+    const ex = [], pre = [], a = [], b = [];
+    for (let i = 0; i < customers.length; i++) {
+      const c = customers[i];
+      if (p && c.pid === p) {
+        ex.push(c);
+        continue;
+      }
+      if (p && c.pid && c.pid.startsWith(p)) {
+        pre.push(c);
+        continue;
+      }
+      if (c._n.includes(n) || c._k && c._k.includes(kk)) (c.src === "L" ? b : a).push(c);
+    }
+    return ex.concat(pre, a, b);
   };
-  const cInfo = (c) => c ? c.src === "M" ? [c.tanto && "初回担当：".concat(c.tanto), c.hoken && "マスタ：".concat(c.hoken), c.prepaid && "Wellnessカードあり", c.first && "初回：".concat(c.first)].filter(Boolean).join("／") : "無料相談で登録した方（患者番号なし）" : "";
+  const cInfo = (c) => c ? c.src === "L" ? "以前の患者様（台帳）・会計のときにマスタへ「再患」として追加" : c.src === "M" ? [c.tanto && "初回担当：".concat(c.tanto), c.hoken && "マスタ：".concat(c.hoken), c.prepaid && "Wellnessカードあり", c.first && "初回：".concat(c.first)].filter(Boolean).join("／") : "無料相談で登録した方（患者番号なし）" : "";
   function drawUke() {
     const S = u.mode === "soudan";
     $("u-mode").innerHTML = MODES.map(([key, l]) => '<button type="button" class="'.concat(u.mode === key ? "on" : "", '" data-m="').concat(key, '">').concat(l, "</button>")).join("");
@@ -687,8 +816,8 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     let info = "";
     if (c) info = cInfo(c);
     else if (u.pid) {
-      const m = customers.find((x) => x.src === "M" && x.pid === normPid(u.pid));
-      info = m ? normName(m.name) === normName(u.name) || !u.name ? "マスタ登録あり：".concat(m.name, " 様（").concat(cInfo(m), "）") : '<span class="warn">患者番号 '.concat(esc(u.pid), " はマスタでは「").concat(esc(m.name), " 様」です</span>") : "マスタにない番号です。新患として、会計のときにマスタへ追加します。";
+      const m = byPid.get(normPid(u.pid)), w = m && m.src === "L" ? "台帳" : "マスタ";
+      info = m ? normName(m.name) === normName(u.name) || !u.name ? "".concat(m.src === "L" ? "台帳にある以前の患者様" : "マスタ登録あり", "：").concat(esc(m.name), " 様（").concat(esc(cInfo(m)), "）") : '<span class="warn">患者番号 '.concat(esc(u.pid), " は").concat(w, "では「").concat(esc(m.name), " 様」です</span>") : "マスタにも台帳にもない番号です。新患として、会計のときにマスタへ追加します。";
     }
     $("u-cinfo").innerHTML = info;
     $("u-sum").textContent = u.name ? "".concat(u.name, " 様") : "—";
@@ -706,12 +835,13 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const list = findC(q).slice(0, 8);
     $("cres").innerHTML = !normName(q) ? "" : list.length ? list.map((c) => '<button type="button" data-c="'.concat(esc(c.cid), '"><b>').concat(esc(c.name), '</b><span class="num">').concat(esc(c.pid || "番号なし"), "</span><small>").concat(esc(c.kana), "</small><small>").concat(esc(cInfo(c)), "</small></button>")).join("") : '<p class="note" style="margin:0">見つかりません。初めての方は下に入力してください。</p>';
   }
-  $("csearch").oninput = drawSearch;
+  $("csearch").oninput = debounce(drawSearch, 120);
   $("cres").onclick = (e) => {
     const b = e.target.closest("button");
     if (!b) return;
     const c = cById(b.dataset.c);
     Object.assign(u, { cid: c.cid, pid: c.pid, name: c.name, kana: c.kana });
+    if (c.src === "L" && u.kubun === "既存") u.kubun = "再患";
     setUFields();
     $("csearch").value = "";
     drawSearch();
@@ -788,6 +918,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     resetUke();
     $("u-msg").textContent = "";
   };
+  let ukArm = "";
   $("u-save").onclick = async () => {
     const m = $("u-msg"), S = u.mode === "soudan", warn = (t) => m.innerHTML = '<span class="warn">'.concat(t, "</span>");
     if (!u.name) return warn("氏名を入れてください");
@@ -806,12 +937,21 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     }
     if (!S && u.kubun === "再患" && !u.reR) return warn("再患の来院理由を選んでください");
     if (u.pid && !u.cid) {
-      const mm = customers.find((x) => x.src === "M" && x.pid === u.pid);
+      const mm = byPid.get(u.pid);
       if (mm) {
-        if (normName(mm.name) !== normName(u.name)) return warn("患者番号 ".concat(esc(u.pid), " はマスタでは「").concat(esc(mm.name), " 様」です。番号か氏名を確認してください。"));
+        if (normName(mm.name) !== normName(u.name)) return warn("患者番号 ".concat(esc(u.pid), " は").concat(mm.src === "L" ? "台帳" : "マスタ", "では「").concat(esc(mm.name), " 様」です。番号か氏名を確認してください。"));
         u.cid = mm.cid;
       }
     }
+    if (!S && u.pid) {
+      const kn = byPid.get(u.pid);
+      const kw = kn && kn.src !== "T" && u.kubun === "新患" && !(kn.pending && kn.src === "M") ? "患者番号 ".concat(esc(u.pid), " は").concat(kn.src === "L" ? "台帳" : "マスタ", "に登録があります。新患ではなく「既存」か「再患」ではありませんか？") : !kn && u.kubun !== "新患" ? "患者番号 ".concat(esc(u.pid), " はマスタにも台帳にもありません。初めての方なら「新患」を選んでください。") : "";
+      if (kw && ukArm !== kw) {
+        ukArm = kw;
+        return warn(kw + "（このまま受付する場合は、もう一度「受付する」を押してください）");
+      }
+    }
+    ukArm = "";
     const prev = u.id && rows.find((r) => r.id === u.id);
     const v = { ...prev || {}, ...u, date, status: prev ? prev.status : "受付", time: prev ? prev.time : hm() };
     if (!v.id) v.id = uid("v");
@@ -1100,11 +1240,12 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       queue.splice(qi, 1);
       saveQ();
     } else {
+      const dd = r ? r.date : date;
       try {
-        const res = await call("deleteVisit", { id });
+        const res = await call("deleteVisit", { id, date: dd });
         if (!res.ok) throw new Error(res.error);
       } catch (err) {
-        queue.push({ qid: uid("q"), action: "deleteVisit", data: { id } });
+        queue.push({ qid: uid("q"), action: "deleteVisit", data: { id, date: dd } });
         saveQ();
       }
     }
@@ -1191,18 +1332,24 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   let editId = "";
   function drawCust() {
     const temps = customers.filter((c) => c.src === "T");
-    const sug = temps.map((t) => ({ t, ms: customers.filter((c) => c.src === "M" && normName(c.name) === normName(t.name)) }));
+    const sug = temps.map((t) => {
+      const tn = normName(t.name);
+      return { t, ms: customers.filter((c) => c.src === "M" && c._n === tn) };
+    });
     $("dups").innerHTML = "<h3>無料相談で登録した方（患者番号なし）</h3>" + (temps.length ? sug.map(({ t, ms }) => '<div class="dupg"><span>'.concat(esc(t.name), " 様").concat(t.kana ? " " + esc(t.kana) : "", "</span>").concat(ms.length ? ms.map((m) => '<button data-link="'.concat(esc(t.cid), '" data-pid="').concat(esc(m.pid), '">患者番号 ').concat(esc(m.pid), "（").concat(esc(m.name), " 様）につなぐ</button>")).join("") : '<span class="note">マスタに同じ氏名の方はまだいません</span>', '<button data-edit="').concat(esc(t.cid), '">直す／番号でつなぐ</button></div>')).join("") : '<p class="note" style="margin:0">いません。</p>') + '<p class="note" style="margin:8px 0 0">あとで患者番号ができたら、「つなぐ」でマスタの方とひとつにします（患者番号と氏名の一致が必要です）。</p>';
     const q = $("cq").value;
-    const list = normName(q) ? findC(q) : customers.filter((c) => c.src === "M").slice().sort((a, b) => (b.last || "").localeCompare(a.last || "") || +b.pid - +a.pid);
-    $("custBody").innerHTML = list.slice(0, 200).map((c) => '<tr><td class="num">'.concat(esc(c.pid || "—"), "</td><td>").concat(esc(c.name), '</td><td class="kn">').concat(esc(c.kana), "</td><td>").concat(esc(c.tanto || ""), "</td><td>").concat(esc(c.hoken || "")).concat(c.prepaid ? "・カード" : "", '</td><td class="r num">').concat(c.visits || 0, '</td><td class="num">').concat(esc(c.last || "—"), "</td><td>").concat(c.src === "T" ? '<button data-edit="'.concat(esc(c.cid), '">直す</button>') : "", "</td></tr>")).join("") || '<tr><td colspan="8">見つかりません</td></tr>';
-    $("custNote").textContent = (list.length > 200 ? "".concat(list.length, "件中200件を表示しています。検索で絞り込んでください。") : "") + "　マスタの方の氏名・住所などは、これまでどおり顧客管理データ（CSV→マスタを更新）で直してください。来院回数は会計入力での回数です。";
+    const list = normName(q) ? findC(q) : custSorted || (custSorted = customers.filter((c) => c.src === "M").sort((a, b) => (b.last || "").localeCompare(a.last || "") || +b.pid - +a.pid));
+    $("custBody").innerHTML = list.slice(0, custShow).map((c) => '<tr><td class="num">'.concat(esc(c.pid || "—"), "</td><td>").concat(esc(c.name), '</td><td class="kn">').concat(esc(c.kana), "</td><td>").concat(esc(c.tanto || ""), "</td><td>").concat(esc(c.hoken || "")).concat(c.prepaid ? "・カード" : "", '</td><td class="r num">').concat(c.visits || 0, '</td><td class="num">').concat(esc(c.last || "—"), "</td><td>").concat(c.src === "T" ? '<button data-edit="'.concat(esc(c.cid), '">直す</button>') : "", "</td></tr>")).join("") || '<tr><td colspan="8">見つかりません</td></tr>';
+    $("custNote").innerHTML = (list.length > custShow ? "".concat(list.length, "人中").concat(custShow, '人を表示しています。 <button type="button" id="custMore">さらに50人表示</button> ') : "".concat(list.length, "人")) + '<br>マスタの方の氏名・住所などは、これまでどおり顧客管理データ（CSV→マスタを更新）で直してください。来院回数は会計入力での回数です。台帳の方（以前の患者様）は、検索したときだけ表示します。 <button type="button" id="custRefresh">患者様の一覧を最新にする</button>';
     const e = editId && cById(editId);
     const eb = $("editBox");
     eb.hidden = !e;
     if (e) eb.innerHTML = '<b style="width:100%">'.concat(esc(e.name), ' 様（無料相談で登録）</b><div><label class="fld" for="e-name">氏名（必須）</label><input id="e-name" type="text" value="').concat(esc(e.name), '" style="width:220px"></div><div><label class="fld" for="e-kana">フリガナ（カタカナ）</label><input id="e-kana" type="text" value="').concat(esc(e.kana), '" style="width:220px"></div><button id="e-save" class="on">保存</button><div><label class="fld" for="e-pid">患者番号でつなぐ</label><input id="e-pid" class="num" type="text" inputmode="numeric" style="width:150px"></div><button id="e-link">つなぐ</button><button id="e-cancel">やめる</button><span class="msg" id="e-msg" style="width:100%"></span>');
   }
-  $("cq").oninput = drawCust;
+  $("cq").oninput = debounce(() => {
+    custShow = 50;
+    drawCust();
+  }, 150);
   $("v-cust").addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -1241,6 +1388,17 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       editId = b.dataset.edit;
       drawCust();
       $("editBox").scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (b.id === "custMore") {
+      custShow += 50;
+      drawCust();
+      return;
+    }
+    if (b.id === "custRefresh") {
+      msg("患者様の一覧を読み込んでいます…");
+      await load(true);
+      msg("患者様の一覧を最新にしました");
       return;
     }
     if (b.id === "e-cancel") {
@@ -1383,34 +1541,66 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     }
     monthCheck(true);
   };
+  let curView = "uke";
+  function drawView(v) {
+    if (v === "uke") {
+      drawUke();
+      drawSearch();
+    } else if (v === "kai") drawKai();
+    else if (v === "list") drawList();
+    else if (v === "cust") drawCust();
+    else if (v === "close") drawClose();
+  }
   function drawAll() {
-    drawUke();
-    drawKai();
-    drawList();
-    drawCust();
-    drawClose();
     drawStatus();
-    drawSearch();
+    drawView(curView);
   }
   function show(v) {
     document.querySelectorAll(".view").forEach((x) => x.classList.toggle("show", x.id === "v-" + v));
     document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
     cancelArm = false;
-    if (v === "kai") drawKai();
-    if (v === "list") drawList();
-    if (v === "cust") drawCust();
-    if (v === "close") drawClose();
+    curView = v;
+    drawView(v);
     scrollTo(0, 0);
   }
   $("tabs").onclick = (e) => {
     const b = e.target.closest("button");
     if (b) show(b.dataset.v);
   };
-  $("reload").onclick = load;
-  drawUke();
-  drawStatus();
-  if (!cfg.key || !cfg.url || cfg.url === "__GAS_URL__") showSetup();
-  else load();
+  $("reload").onclick = () => load();
+  (async () => {
+    let legacy = null;
+    const cut = ymd(new Date(Date.now() - 7 * 864e5));
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (!key || key.indexOf("ssd-cache-") !== 0) continue;
+        if (key.slice(10) < cut) {
+          localStorage.removeItem(key);
+          continue;
+        }
+        const c = ls.get(key, null);
+        if (c && c.customers) {
+          if (!legacy || key > legacy.key) legacy = { key, list: c.customers };
+          delete c.customers;
+          ls.set(key, c);
+        }
+      }
+    } catch (e) {
+    }
+    const st = await idb.get("customers");
+    if (st && st.rows) {
+      setCustomers(st.rows.map(rowToCust));
+      custDay = st.day || "";
+    } else if (legacy) {
+      setCustomers(legacy.list);
+      custDay = "";
+    }
+    drawUke();
+    drawStatus();
+    if (!cfg.key || !cfg.url || cfg.url === "__GAS_URL__") showSetup();
+    else load();
+  })();
 })();
 
 window.__ssdReady=true;
