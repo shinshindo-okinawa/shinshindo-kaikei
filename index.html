@@ -120,6 +120,7 @@ button.opt.on::before{background:currentColor}
 .kenbox .presets{margin-top:6px}.kenrest{margin:8px 0 0}
 button.kenlink{margin-top:4px;font-weight:700}
 .paylabel{font-size:14px;color:var(--sub);margin:10px 0 4px}.paylabel b{color:var(--ink)}
+.pidin{display:flex;gap:6px;align-items:center}.pidin input{width:120px;min-height:40px;padding:4px 8px;font-size:16px}.pidin button{min-height:40px;padding:4px 12px}
 .presets{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:6px}.presets.solo{grid-template-columns:minmax(0,220px)}
 @media(max-width:600px){.presets{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .pre{font-family:Manrope,"Noto Sans JP",sans-serif;font-size:16px;font-weight:700;min-height:50px;padding:4px}
@@ -238,6 +239,7 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
 <section class="view" id="v-list">
  <div class="kpi" id="listKpi"></div>
  <div id="failedBox"></div>
+ <p class="note" id="listMsg" aria-live="polite"></p>
  <div class="scroll"><table class="list"><thead><tr><th>受付</th><th>状態</th><th>患者番号</th><th>氏名</th><th>担当</th><th>区分</th><th class="r">合計</th><th>支払い</th><th>チェック</th><th></th></tr></thead><tbody id="listBody"></tbody></table></div>
  <p class="note">「会計する／直す」で会計画面が開きます。「未送信」はつながったら自動で送ります。</p>
 </section>
@@ -254,6 +256,7 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
 
 <section class="view" id="v-close">
  <div id="closeWait"></div>
+ <div id="noPidBox"></div>
  <h2>終業時に入力する4項目</h2>
  <div class="row" style="gap:16px">
   <div><label class="fld" for="d-staff">出勤スタッフ数</label><input id="d-staff" type="number" inputmode="decimal" step="0.5" style="width:140px"></div>
@@ -788,14 +791,14 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     }
     return ex.concat(pre, a, b);
   };
-  const cInfo = (c) => c ? c.src === "L" ? "以前の患者様（台帳）・会計のときにマスタへ「再患」として追加" : c.src === "M" ? [c.tanto && "初回担当：".concat(c.tanto), c.hoken && "マスタ：".concat(c.hoken), c.prepaid && "Wellnessカードあり", c.first && "初回：".concat(c.first)].filter(Boolean).join("／") : "無料相談で登録した方（患者番号なし）" : "";
+  const cInfo = (c) => c ? c.src === "N" ? "新患（患者番号まだ）" : c.src === "L" ? "以前の患者様（台帳）・会計のときにマスタへ「再患」として追加" : c.src === "M" ? [c.tanto && "初回担当：".concat(c.tanto), c.hoken && "マスタ：".concat(c.hoken), c.prepaid && "Wellnessカードあり", c.first && "初回：".concat(c.first)].filter(Boolean).join("／") : "無料相談で登録した方（患者番号なし）" : "";
   function drawUke() {
     const S = u.mode === "soudan";
     $("u-mode").innerHTML = MODES.map(([key, l]) => '<button type="button" class="'.concat(u.mode === key ? "on" : "", '" data-m="').concat(key, '">').concat(l, "</button>")).join("");
     $("u-modeNote").textContent = S ? "施術・会計をしない無料相談だけの方。来院数には入れず、販売データの「無料相談」に数えます。" : "";
     $("u-kaikeiBox").hidden = S;
     $("u-soudanBox").hidden = !S;
-    $("pidLabel").textContent = S ? "患者番号（まだなければ空欄でOK）" : "患者番号（必須）";
+    $("pidLabel").textContent = S ? "患者番号（まだなければ空欄でOK）" : u.kubun === "新患" ? "患者番号（新患の方は、あとから入れてもOK）" : "患者番号（必須）";
     chips($("kubun"), KUBUN, () => u.kubun, (v) => u.kubun = v, drawUke);
     chips($("newR"), NEWR, () => u.newR, (v) => u.newR = v, drawUke);
     chips($("reR"), RER, () => u.reR, (v) => u.reR = v, drawUke);
@@ -819,6 +822,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       const m = byPid.get(normPid(u.pid)), w = m && m.src === "L" ? "台帳" : "マスタ";
       info = m ? normName(m.name) === normName(u.name) || !u.name ? "".concat(m.src === "L" ? "台帳にある以前の患者様" : "マスタ登録あり", "：").concat(esc(m.name), " 様（").concat(esc(cInfo(m)), "）") : '<span class="warn">患者番号 '.concat(esc(u.pid), " は").concat(w, "では「").concat(esc(m.name), " 様」です</span>") : "マスタにも台帳にもない番号です。新患として、会計のときにマスタへ追加します。";
     }
+    if (!c && !u.pid && !S && u.kubun === "新患" && u.name) info = "患者番号はあとから入れられます（会計後に「本日の記録」で入力）。番号を入れた時点でマスタに追加します。";
     $("u-cinfo").innerHTML = info;
     $("u-sum").textContent = u.name ? "".concat(u.name, " 様") : "—";
     $("u-sumd").innerHTML = u.name ? [u.pid ? "No." + esc(u.pid) : "", S ? "無料相談のみ" : esc(u.kubun) + (u.newR ? "（" + esc(u.newR) + "）" : "") + (u.reR ? "（" + esc(u.reR) + "）" : ""), S ? "" : esc(u.hoken), u.staff ? "担当 " + esc(u.staff) : "", u.chk.tojitsu ? "当日予約" : ""].filter(Boolean).join("・") : "患者様を選ぶか入力してください";
@@ -926,7 +930,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("pkana").value = u.kana;
     if (!kanaOK(u.kana)) return warn("フリガナはカタカナで入れてください");
     u.pid = normPid(u.pid);
-    if (!S && !u.pid) return warn("患者番号を入れてください");
+    if (!S && !u.pid && u.kubun !== "新患") return warn("患者番号を入れてください（新患の方は、あとから入れられます）");
     if (!S && u.kubun === "新患" && !u.newR) return warn("新患の来院理由を選んでください");
     if (!S && u.kubun === "新患") {
       const b = parseBirth(u.birth);
@@ -1029,7 +1033,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       return;
     }
     const S = isS(k), c = cById(k.cid);
-    $("k-head").innerHTML = '<div class="kname">'.concat(esc(k.name), ' 様</div><div class="note">').concat(esc(k.pid || "番号なし"), "・").concat(S ? "無料相談のみ" : esc(k.kubun) + (k.newR ? "（" + esc(k.newR) + "）" : "") + (k.reR ? "（" + esc(k.reR) + "）" : "") + "・" + esc(k.hoken)).concat(k.chk.tojitsu ? "・当日予約" : "").concat(!S && k.kubun === "新患" && k.birth ? "・" + esc(k.birth) + "（" + ageOf(k.birth) + "歳）" : "").concat(!S && k.kubun === "新患" && k.sex ? "・" + esc(k.sex) : "").concat(k.isNew || !c && k.pid ? "・<b>新患（会計でマスタに追加）</b>" : "").concat(c && c.src === "M" && c.prepaid ? "・Wellnessカードあり" : "", "</div>");
+    $("k-head").innerHTML = '<div class="kname">'.concat(esc(k.name), ' 様</div><div class="note">').concat(k.pid ? esc(k.pid) : S ? "番号なし" : '<span class="warn">患者番号まだ（あとで「本日の記録」で入力）</span>', "・").concat(S ? "無料相談のみ" : esc(k.kubun) + (k.newR ? "（" + esc(k.newR) + "）" : "") + (k.reR ? "（" + esc(k.reR) + "）" : "") + "・" + esc(k.hoken)).concat(k.chk.tojitsu ? "・当日予約" : "").concat(!S && k.kubun === "新患" && k.birth ? "・" + esc(k.birth) + "（" + ageOf(k.birth) + "歳）" : "").concat(!S && k.kubun === "新患" && k.sex ? "・" + esc(k.sex) : "").concat(k.isNew || !c && k.pid ? "・<b>新患（会計でマスタに追加）</b>" : "").concat(c && c.src === "M" && c.prepaid ? "・Wellnessカードあり" : "", "</div>");
     chips($("k-staff"), STAFF, () => k.staff, (v) => {
       k.staff = v;
       drawAmts();
@@ -1303,13 +1307,30 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       const kn = kenSum(r);
       const ck = Object.keys(r.chk || {}).filter((key) => r.chk[key]).map((key) => CL[key]).join("、");
       const kb = isS(r) ? "無料相談のみ".concat(r.after ? "（" + r.after + "）" : "") : r.kubun + (r.newR ? "（".concat(r.newR, "）") : "") + (r.reR ? "（".concat(r.reR, "）") : "") + (r.hoken && r.hoken !== "健康保険" ? "・".concat(r.hoken) : "");
-      return '<tr><td class="num">'.concat(esc(r.time), "</td><td>").concat(r.status === "受付" ? '<span class="badge">会計待ち</span>' : "会計済").concat(r._pending ? ' <span class="badge">未送信</span>' : "", '</td><td class="num">').concat(esc(r.pid || "—"), "</td><td>").concat(esc(r.name), "</td><td>").concat(esc(r.staff || "—"), "</td><td>").concat(esc(kb), '</td><td class="r num">').concat(r.status === "受付" || isS(r) ? "—" : yen(sum(r)) + (kn ? '<br><small class="note">うち商品券 '.concat(yen(kn), "</small>") : ""), "</td><td>").concat(esc(pays), '</td><td style="white-space:normal;min-width:180px;font-size:13px">').concat(esc(ck), '</td><td><button data-e="').concat(esc(r.id), '">').concat(r.status === "受付" ? "会計する" : "直す", "</button></td></tr>");
+      return '<tr><td class="num">'.concat(esc(r.time), "</td><td>").concat(r.status === "受付" ? '<span class="badge">会計待ち</span>' : "会計済").concat(r._pending ? ' <span class="badge">未送信</span>' : "", '</td><td class="num">').concat(r.pid ? esc(r.pid) : isS(r) ? "—" : '<span class="pidin"><input type="text" inputmode="numeric" autocomplete="off" data-pidfor="'.concat(esc(r.id), '" placeholder="番号を入力"><button type="button" data-setpid="').concat(esc(r.id), '">登録</button></span>'), "</td><td>").concat(esc(r.name), "</td><td>").concat(esc(r.staff || "—"), "</td><td>").concat(esc(kb), '</td><td class="r num">').concat(r.status === "受付" || isS(r) ? "—" : yen(sum(r)) + (kn ? '<br><small class="note">うち商品券 '.concat(yen(kn), "</small>") : ""), "</td><td>").concat(esc(pays), '</td><td style="white-space:normal;min-width:180px;font-size:13px">').concat(esc(ck), '</td><td><button data-e="').concat(esc(r.id), '">').concat(r.status === "受付" ? "会計する" : "直す", "</button></td></tr>");
     }).join("") || '<tr><td colspan="10">まだ受付がありません</td></tr>';
   }
   $("v-list").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
     if (b.dataset.e) openKai(b.dataset.e);
+    if (b.dataset.setpid) {
+      const r = rows.find((x) => x.id === b.dataset.setpid), inp = document.querySelector('input[data-pidfor="'.concat(b.dataset.setpid, '"]')), lm = (t) => $("listMsg").innerHTML = t;
+      const pid = normPid(inp ? inp.value : "");
+      if (!r) return;
+      if (!/^\d+$/.test(pid)) {
+        lm('<span class="warn">患者番号を数字で入れてください</span>');
+        return;
+      }
+      const ex = byPid.get(pid);
+      if (ex && ex.cid !== r.cid) {
+        lm('<span class="warn">患者番号 '.concat(esc(pid), " は").concat(ex.src === "L" ? "台帳" : "マスタ", "ですでに「").concat(esc(ex.name), " 様」の番号です。番号を確認してください。</span>"));
+        return;
+      }
+      b.disabled = true;
+      lm("登録しています…");
+      sendVisit({ ...r, pid, _pending: void 0, _saved: void 0 }, (v) => lm("".concat(esc(v.name), " 様の患者番号 ").concat(esc(pid), " を登録しました") + (mode === "本番" ? "" : "")), (t) => lm('<span class="warn">' + t + "</span>"));
+    }
     if (b.dataset.fix) {
       const q = failed.splice(+b.dataset.fix, 1)[0];
       saveQ();
@@ -1456,6 +1477,8 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     return { staff: $("d-staff").value, resv: $("d-resv").value, bank: $("d-bank").value, flyer: $("d-flyer").value };
   }
   function drawClose() {
+    const np = rows.filter((r) => r.status !== "受付" && !isS(r) && !r.pid);
+    $("noPidBox").innerHTML = np.length ? '<div class="dupbox"><h3>患者番号がまだの新患の方（'.concat(np.length, '人）</h3><p class="note" style="margin:4px 0">').concat(np.map((r) => esc(r.name) + " 様").join("、"), '</p><p class="note" style="margin:0">「本日の記録」で番号を入れてください。締めはこのままでもできます（番号を入れた時点でマスタに追加します）。</p></div>') : "";
     ["staff", "resv", "bank", "flyer"].forEach((key) => {
       var _a;
       const el = $("d-" + key);
