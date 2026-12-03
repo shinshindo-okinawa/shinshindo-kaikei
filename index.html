@@ -120,6 +120,7 @@ button.opt.on::before{background:currentColor}
 .kenbox .presets{margin-top:6px}.kenrest{margin:8px 0 0}
 button.kenlink{margin-top:4px;font-weight:700}
 .paylabel{font-size:14px;color:var(--sub);margin:10px 0 4px}.paylabel b{color:var(--ink)}
+.nfill{flex-wrap:wrap;gap:8px}.nfill input{width:200px;min-height:44px;padding:4px 10px;font-size:16px}.nfill button{min-height:44px;padding:4px 16px}
 .pidin{display:flex;gap:6px;align-items:center}.pidin input{width:120px;min-height:40px;padding:4px 8px;font-size:16px}.pidin button{min-height:40px;padding:4px 12px}
 .presets{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:6px}.presets.solo{grid-template-columns:minmax(0,220px)}
 @media(max-width:600px){.presets{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -178,7 +179,7 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
     <div class="sub" id="newBox" hidden><p>新患の来院理由</p><div class="row chips" id="newR"></div>
      <div class="checks" style="margin-top:8px"><button type="button" id="web">WEB予約での来院</button></div>
      <div class="row nbox" style="margin-top:12px;gap:12px 24px;align-items:flex-start">
-      <div><label class="fld" for="birth">生年月日（必須・数字8桁）</label><input type="text" id="birth" inputmode="numeric" autocomplete="off" placeholder="例：19800115" style="width:220px"><div class="note" id="birthNote" style="margin-top:4px"></div></div>
+      <div><label class="fld" for="birth">生年月日（数字8桁・あとからでも可）</label><input type="text" id="birth" inputmode="numeric" autocomplete="off" placeholder="例：19800115" style="width:220px"><div class="note" id="birthNote" style="margin-top:4px"></div></div>
       <div><label class="fld">性別（必須）</label><div class="row chips" id="sex"></div></div>
      </div></div>
     <div class="sub" id="reBox" hidden><p>再患の来院理由</p><div class="row chips" id="reR"></div></div>
@@ -933,10 +934,12 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     if (!S && !u.pid && u.kubun !== "新患") return warn("患者番号を入れてください（新患の方は、あとから入れられます）");
     if (!S && u.kubun === "新患" && !u.newR) return warn("新患の来院理由を選んでください");
     if (!S && u.kubun === "新患") {
-      const b = parseBirth(u.birth);
-      if (!b) return warn("新患の方の生年月日を、数字8桁で入れてください（例：19800115）");
-      u.birth = b;
-      $("birth").value = b;
+      if (u.birth) {
+        const b = parseBirth(u.birth);
+        if (!b) return warn("生年月日が正しくありません。数字8桁で入れてください（例：19800115）。あとで入れる場合は空欄のままで大丈夫です。");
+        u.birth = b;
+        $("birth").value = b;
+      }
       if (!u.sex) return warn("新患の方の性別を選んでください");
     }
     if (!S && u.kubun === "再患" && !u.reR) return warn("再患の来院理由を選んでください");
@@ -1476,9 +1479,11 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   function dayVals() {
     return { staff: $("d-staff").value, resv: $("d-resv").value, bank: $("d-bank").value, flyer: $("d-flyer").value };
   }
+  const newMissing = () => rows.filter((r) => r.status !== "受付" && !isS(r) && r.kubun === "新患" && (!r.pid || !r.birth));
+  let infoAck = false;
   function drawClose() {
-    const np = rows.filter((r) => r.status !== "受付" && !isS(r) && !r.pid);
-    $("noPidBox").innerHTML = np.length ? '<div class="dupbox"><h3>患者番号がまだの新患の方（'.concat(np.length, '人）</h3><p class="note" style="margin:4px 0">').concat(np.map((r) => esc(r.name) + " 様").join("、"), '</p><p class="note" style="margin:0">「本日の記録」で番号を入れてください。締めはこのままでもできます（番号を入れた時点でマスタに追加します）。</p></div>') : "";
+    const np = newMissing();
+    $("noPidBox").innerHTML = np.length ? '<div class="dupbox"><h3>新患の方で、まだ入っていない項目があります（'.concat(np.length, '人）</h3><p class="note" style="margin:2px 0 8px">販売データへ反映する前に入れておくと確実です。入れずに反映することもでき、あとからでも入れられます（番号を入れた時点でマスタに追加します）。</p>').concat(np.map((r) => '<div class="dupg nfill"><span>'.concat(esc(r.name), " 様</span>").concat(!r.pid ? '<input type="text" inputmode="numeric" autocomplete="off" data-nf="pid" data-for="'.concat(esc(r.id), '" placeholder="患者番号">') : "").concat(!r.birth ? '<input type="text" inputmode="numeric" autocomplete="off" data-nf="birth" data-for="'.concat(esc(r.id), '" placeholder="生年月日 例：19800115">') : "", '<button type="button" data-fill="').concat(esc(r.id), '">登録</button></div>')).join(""), '<p class="note" id="nfMsg" style="margin:6px 0 0"></p></div>') : "";
     ["staff", "resv", "bank", "flyer"].forEach((key) => {
       var _a;
       const el = $("d-" + key);
@@ -1498,9 +1503,51 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   ["staff", "resv", "bank", "flyer"].forEach((key) => $("d-" + key).addEventListener("input", () => {
     day[key] = $("d-" + key).value;
     closeArm = "";
+    infoAck = false;
     cacheDay();
     drawClose();
   }));
+  $("noPidBox").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-fill]");
+    if (!b) return;
+    const id = b.dataset.fill, r = rows.find((x) => x.id === id), nm = (t) => {
+      const el = $("nfMsg");
+      if (el) el.innerHTML = t;
+    };
+    if (!r) return;
+    const get = (f) => {
+      const el = document.querySelector('#noPidBox input[data-nf="'.concat(f, '"][data-for="').concat(id, '"]'));
+      return el ? el.value.trim() : "";
+    };
+    const upd = {};
+    const pv = get("pid"), bv = get("birth");
+    if (pv) {
+      const pid = normPid(pv);
+      if (!/^\d+$/.test(pid)) return nm('<span class="warn">患者番号は数字で入れてください</span>');
+      const ex = byPid.get(pid);
+      if (ex && ex.cid !== r.cid) return nm('<span class="warn">患者番号 '.concat(esc(pid), " は").concat(ex.src === "L" ? "台帳" : "マスタ", "ですでに「").concat(esc(ex.name), " 様」の番号です</span>"));
+      upd.pid = pid;
+    }
+    if (bv) {
+      const bb = parseBirth(bv);
+      if (!bb) return nm('<span class="warn">生年月日は数字8桁で入れてください（例：19800115）</span>');
+      upd.birth = bb;
+    }
+    if (!Object.keys(upd).length) return nm('<span class="warn">患者番号か生年月日を入れてください</span>');
+    b.disabled = true;
+    nm("登録しています…");
+    const { _pending, _saved, ...base0 } = r;
+    sendVisit({ ...base0, ...upd }, (v) => {
+      infoAck = false;
+      drawClose();
+      const el = $("nfMsg");
+      if (el) el.textContent = "".concat(v.name, " 様の").concat(upd.pid ? "患者番号" : "").concat(upd.pid && upd.birth ? "・" : "").concat(upd.birth ? "生年月日" : "", "を登録しました");
+      else $("closeMsg").textContent = "".concat(v.name, " 様の情報を登録しました");
+    }, (t) => {
+      b.disabled = false;
+      nm('<span class="warn">' + t + "</span>");
+    });
+  });
   $("send").onclick = async () => {
     const msg = (t) => $("closeMsg").innerHTML = t;
     if (queue.length) return msg('<span class="warn">未送信の記録が'.concat(queue.length, "件あります。つながって送信が終わってから反映してください。</span>"));
@@ -1508,6 +1555,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const d = dayVals();
     const c = calcDay(rows, d);
     if (d.bank === "" || d.staff === "") return msg('<span class="warn">出勤スタッフ数と銀行入金を入れてください</span>');
+    if (newMissing().length && !infoAck) {
+      infoAck = true;
+      return msg('<span class="warn">新患の方で、患者番号または生年月日がまだ入っていない方がいます（上の案内）。入れずにこのまま反映する場合は、もう一度押してください。</span>');
+    }
     if (c.J && closeArm !== "diff" && closeArm !== "over") {
       closeArm = "diff";
       drawClose();
@@ -1525,6 +1576,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         return msg('<span class="warn">'.concat(esc(res.target), "の").concat(+date.slice(8), '日の行に、すでに違う数字が入っています。</span><div class="scroll" style="margin-top:6px"><table class="list"><tr><th>列</th><th>項目</th><th class="r">いまの値</th><th class="r">反映する値</th></tr>').concat(res.existing.map((x) => "<tr><td>".concat(esc(x.col), "</td><td>").concat(esc(x.label), '</td><td class="r num">').concat(esc(x.old), '</td><td class="r num">').concat(esc(x.new), "</td></tr>")).join(""), '</table></div><p class="note">上書きしてよければ、もう一度ボタンを押してください。</p>'));
       }
       closeArm = "";
+      infoAck = false;
       day.closedAt = "たった今";
       day.closedTo = res.target;
       cacheDay();
