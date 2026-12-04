@@ -282,6 +282,15 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
   <button id="mc-apply" class="on" hidden style="margin-top:8px">初回担当と保険・自費・自賠責を受付システムの内容で書き換える</button>
   <div class="msg" id="mc-msg" role="status"></div>
  </div>
+
+ <div class="dupbox" style="margin-top:24px">
+  <h3>月別シートへの書き込み（本番用・管理者用）</h3>
+  <p class="note" style="margin:0 0 10px">顧客管理データの月別シートへ、その月に会計した方の <b>患者番号（A列）・来院回数（F列）・新患再患既存（H列）・初回担当（I列）・保険/自費/自賠責（J列）</b> を受付システムの記録から書き込みます。氏名・性別・継続確認・来院回数今月+次月・プリペイドは今の数式のまま表示されます。設定「月別シートへの書き込み」が「する」のときは、毎日の「販売データへ反映」でも自動で書き込みます（CSVの貼り付けは不要）。テスト中は「書き込む内容を確認」だけ使えます。</p>
+  <div class="row" style="align-items:end;gap:12px"><div><label class="fld" for="mw-month">書き込む月</label><input id="mw-month" type="month" style="font-size:16px;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)"></div><button id="mw-run">書き込む内容を確認</button></div>
+  <div id="mw-out" style="margin-top:12px"></div>
+  <button id="mw-apply" class="on" hidden style="margin-top:8px">月別シートへ書き込む</button>
+  <div class="msg" id="mw-msg" role="status"></div>
+ </div>
 </section>
 
 <section class="view" id="v-photo">
@@ -1610,7 +1619,8 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       day.closedTo = res.target;
       cacheDay();
       drawClose();
-      msg("".concat(esc(res.target), "に反映しました（").concat(res.written, "項目）。").concat(res.reAdded ? "マスタに見つからなかった新患 ".concat(res.reAdded, "人を追加し直しました。") : ""));
+      const mo = res.month;
+      msg("".concat(esc(res.target), "に反映しました（").concat(res.written, "項目）。").concat(res.reAdded ? "マスタに見つからなかった新患 ".concat(res.reAdded, "人を追加し直しました。") : "").concat(mo ? mo.error ? '<br><span class="warn">月別シートへは書き込めませんでした：'.concat(esc(mo.error), "</span>") : "<br>月別シート「".concat(esc(mo.sheet), "」にも書き込みました（追加 ").concat(mo.add, "人・来院回数の更新 ").concat(mo.countUp, "人）。") : ""));
     } catch (err) {
       msg('<span class="warn">反映できませんでした：'.concat(esc(netErr(err) ? "サーバーにつながりません" : err.message), "</span>"));
     } finally {
@@ -1644,6 +1654,39 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       return;
     }
     monthCheck(true);
+  };
+  let mwArm = false, mwLast = null;
+  $("mw-month").value = date.slice(0, 7);
+  async function monthWrite(apply) {
+    const m = $("mw-msg");
+    m.textContent = apply ? "書き込んでいます…" : "確認しています…";
+    $("mw-apply").hidden = true;
+    mwArm = false;
+    try {
+      const res = await call("monthWrite", { month: $("mw-month").value, apply });
+      if (!res.ok) throw new Error(res.error);
+      mwLast = res;
+      const up = res.add + res.countUp + res.kubunUp + res.tantoUp + res.hokenUp;
+      $("mw-out").innerHTML = '<p style="margin:0">「'.concat(esc(res.sheet), "」").concat(apply ? "に書き込みました" : "に書き込む内容", "</p>") + '<div class="scroll"><table class="list"><tr><th>内容</th><th class="r">人数</th></tr>' + [["新しく追加する方（A・F・H・I・J列）", res.add], ["来院回数（F列）が変わる方", res.countUp], ["新患再患既存（H列）が変わる方", res.kubunUp], ["初回担当（I列）が変わる方", res.tantoUp], ["保険・自費・自賠責（J列）が変わる方", res.hokenUp]].map(([l, n]) => "<tr><td>".concat(l, '</td><td class="r num">').concat(n, "</td></tr>")).join("") + "</table></div>" + mcTable("月別シートにあって受付システムにない方（".concat(res.notInMine.length, "人）"), ["患者番号", "氏名"], res.notInMine.map((x) => '<tr><td class="num">'.concat(esc(x.pid), "</td><td>").concat(esc(x.name), "</td></tr>")).join(""), "この方たちの行はそのまま残します（受付システムを使い始める前の来院や、手で入力した行など）。");
+      if (apply) m.textContent = "書き込みました。";
+      else if (!res.on) m.innerHTML = '<span class="note">設定「月別シートへの書き込み」が「しない」のため、確認だけです（本番で「する」に切り替えると書き込めます）。</span>';
+      else {
+        m.textContent = up ? "" : "書き込む変更はありません。";
+        $("mw-apply").hidden = !up;
+        $("mw-apply").textContent = "月別シートへ書き込む";
+      }
+    } catch (err) {
+      m.innerHTML = '<span class="warn">'.concat(apply ? "書き込めませんでした" : "確認できませんでした", "：").concat(esc(netErr(err) ? "サーバーにつながりません" : err.message), "</span>");
+    }
+  }
+  $("mw-run").onclick = () => monthWrite(false);
+  $("mw-apply").onclick = () => {
+    if (!mwArm) {
+      mwArm = true;
+      $("mw-apply").textContent = "本当に書き込む（もう一度押す）";
+      return;
+    }
+    monthWrite(true);
   };
   let curView = "uke";
   function drawView(v) {
