@@ -451,6 +451,14 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     return Math.min(+(r.ken || {})[key] || 0, a);
   };
   const kenSum = (r) => AMT.reduce((s, key) => s + kenOf(r, key), 0);
+  const payParts = (r, key) => {
+    const a = +(r.amt || {})[key] || 0, p = (r.pay || {})[key];
+    if (!a) return [];
+    if (a < 0) return [[p || "現金", a]];
+    if (p === "商品券") return [];
+    const net = a - kenOf(r, key), sp = (r.split || {})[key], sa = sp && sp.pay && sp.pay !== p ? Math.min(+sp.amt || 0, net) : 0;
+    return sa > 0 && sa < net ? [[p || "現金", net - sa], [sp.pay, sa]] : [[p || "現金", net]];
+  };
   const fixRow = (r) => {
     if (r.kubun === "通常") r.kubun = "既存";
     ["time", "kaikeiTime"].forEach((f) => {
@@ -464,7 +472,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const V = visits.filter((r) => !isS(r) && r.mode !== "buy" && !isH(r)), P = visits.filter((r) => !isS(r)), SD = visits.filter(isS), BY = visits.filter((r) => r.mode === "buy"), HK = visits.filter(isH);
     const amt = (r, k2) => +(r.amt || {})[k2] || 0;
     const net = (r, k2) => amt(r, k2) - kenOf(r, k2);
-    const by = (p, k2) => P.reduce((a, r) => a + ((r.pay || {})[k2] === p ? net(r, k2) : 0), 0);
+    const by = (p, k2) => P.reduce((a, r) => a + payParts(r, k2).reduce((b, [q, n]) => b + (q === p ? n : 0), 0), 0);
     const cnt = (fn) => V.filter(fn).length, cntA = (fn) => visits.filter((r) => !isH(r)).filter(fn).length, cntP = (fn) => P.filter((r) => !isH(r)).filter(fn).length;
     const ck = (r, k2) => !!(r.chk || {})[k2];
     const c = {};
@@ -485,7 +493,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     c.AD = cntP((r) => amt(r, "card") && r.cardType !== "再購入");
     c.AE = cntP((r) => amt(r, "card") && r.cardType === "再購入");
     c.AB = c.AD + c.AE;
-    c.AC = cntP((r) => AMT.some((k2) => net(r, k2) && (r.pay || {})[k2] === "Wellness"));
+    c.AC = cntP((r) => AMT.some((k2) => payParts(r, k2).some(([q, n]) => q === "Wellness" && n > 0)));
     const NC = ["AF", "AG", "AH", "AI", "AJ", "AK", "AL", "AM", "AN", "AO", "AP"];
     NEWR.forEach((v, i) => c[NC[i]] = cnt((r) => r.kubun === "新患" && r.newR === v));
     const RC = ["AQ", "AR", "AS", "AT", "AU"];
@@ -1103,13 +1111,15 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     AMT.forEach((key) => {
       const a = +k.amt[key] || 0;
       if (!a) return;
-      const kn = kenOf(k, key), n = a - kn;
-      if (n) by[k.pay[key]] = (by[k.pay[key]] || 0) + n;
+      const kn = kenOf(k, key);
+      payParts(k, key).forEach(([q, n]) => {
+        if (n) by[q] = (by[q] || 0) + n;
+      });
       if (kn) by["商品券"] = (by["商品券"] || 0) + kn;
     });
     const items = ITEMS.filter(([key]) => +k.amt[key]).map(([key, l]) => {
-      const kn = kenOf(k, key), part = kn && k.pay[key] !== "商品券";
-      return "<div><span>".concat(l.replace("（保険）", ""), '<small class="note">　').concat(part ? esc(k.pay[key]) + " ＋ 商品券" + yen(kn) : k.pay[key], '</small></span><span class="num">').concat(yen(+k.amt[key]), "</span></div>");
+      const kn = kenOf(k, key), part = kn && k.pay[key] !== "商品券", pp = payParts(k, key);
+      return "<div><span>".concat(l.replace("（保険）", ""), '<small class="note">　').concat(pp.length > 1 ? pp.map(([q, n]) => esc(q) + yen(n)).join(" ＋ ") + (part ? " ＋ 商品券" + yen(kn) : "") : part ? esc(k.pay[key]) + " ＋ 商品券" + yen(kn) : k.pay[key], '</small></span><span class="num">').concat(yen(+k.amt[key]), "</span></div>");
     }).join("");
     $("tBrk").innerHTML = S ? '<div class="note">金額の入力はありません</div>' : items ? items + "<hr>" + Object.entries(by).map(([p, a]) => "<div><b>".concat(p, '</b><b class="num">').concat(yen(a), "</b></div>")).join("") : '<div class="note">金額のボタンを押すと、ここに内訳が出ます</div>';
     $("k-check").innerHTML = [k.staff || B ? "" : "担当を選んでください", B && !(+k.amt.buppan || +k.amt.card) ? "物販・テープかWellnessカード購入の金額を入れてください" : "", S && !k.after ? "相談のあとを選んでください" : "", padKey ? "数字キーの「決定」を押してください" : ""].filter(Boolean).map((t2) => "<div>・".concat(t2, "</div>")).join("");
@@ -1152,8 +1162,19 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         }
       }
       const payList = pays.filter((p) => p !== "商品券");
-      const payHtml = a && !full ? '<div class="paylabel">'.concat(kn ? '② 残り <b class="num">'.concat(yen(a - kn), "</b> の支払い方法") : "支払い方法", '</div><div class="row pay" role="group" aria-label="').concat(l, 'の支払い方法">').concat(payList.map((p) => '<button type="button" data-pay="'.concat(p, '" class="').concat(k.pay[key] === p ? "on" : "", '">').concat(p, "</button>")).join(""), "</div>") : "";
-      return '<div class="arow'.concat(a ? " has" : "", '" data-k="').concat(key, '">\n   <div class="ahead"><span class="alabel">').concat(l, '</span><span class="aval num">').concat(a ? yen(a) : "—", "</span>").concat(a ? '<button type="button" class="aclr" data-clr="1" aria-label="'.concat(l, 'を消す">消す</button>') : "", '</div>\n   <div class="presets').concat(ps.length ? "" : " solo", '" style="--n:').concat(ps.length + 1, '">').concat(ps.map((p) => '<button type="button" class="pre'.concat(a === p ? " on" : "", '" data-p="').concat(p, '">').concat(yen(p), "</button>")).join(""), '<button type="button" class="pre other').concat(isPad || a && !ps.includes(a) ? " on" : "", '" data-pad="1">').concat(ps.length ? "その他" : "金額を入力", "</button></div>\n   ").concat(isPad ? padHtml : "", "\n   ").concat(kenHtml, "\n   ").concat(payHtml, "\n   ").concat(key === "jihi" && a && (hk === "自費診療" || hk === "自賠責") && !B && !S ? '<div class="azopt">'.concat(k.azState ? '<span class="note">'.concat(esc(k.azReason || ""), "の預り金：").concat(esc(k.azState), "（").concat(fmtMD(k.azDate), "）</span>") : '<button type="button" class="azbtn'.concat(k.azukari ? " on" : "", '" data-az="1" aria-pressed="').concat(k.azukari ? "true" : "false", '">').concat(k.azukari ? "✓ " : "").concat(hk === "自賠責" ? "自賠責の確認待ち（預り金）" : "保険証忘れ（預り金）", '</button><span class="note">').concat(hk === "自賠責" ? "保険会社の確認がとれたら、次の会計か「締め」タブで返金します" : "保険証を持ってきたら、その日の会計で精算します", "</span>"), "</div>") : "", "\n   ").concat(key === "card" && a ? '<div class="row chips" style="margin-top:8px"><span class="note" style="align-self:center">購入</span>'.concat(["新規", "再購入"].map((t) => '<button type="button" data-ct="'.concat(t, '" class="').concat(k.cardType === t ? "on" : "", '">').concat(t, "</button>")).join(""), "</div>") : "", "\n  </div>");
+      k.split = k.split || {};
+      k._spOpen = k._spOpen || {};
+      const net = a - kn, sp = k.split[key], spPad = padKey === "sp:" + key, spOpen = !!sp || k._spOpen[key] || spPad;
+      const payHtml = a && !full ? '<div class="paylabel">'.concat(kn ? '② 残り <b class="num">'.concat(yen(net), "</b> の支払い方法") : spOpen ? "1つ目の支払い方法" : "支払い方法", '</div><div class="row pay" role="group" aria-label="').concat(l, 'の支払い方法">').concat(payList.map((p) => '<button type="button" data-pay="'.concat(p, '" class="').concat(k.pay[key] === p ? "on" : "", '">').concat(p, "</button>")).join(""), "</div>") : "";
+      let spHtml = "";
+      if (a && !full && net >= 2) {
+        if (!spOpen) spHtml = '<button type="button" class="link kenlink" data-spopen="1">＋ 支払い方法を2つに分ける</button>';
+        else {
+          const others = payList.filter((p) => p !== k.pay[key]), sa = sp ? +sp.amt || 0 : 0, sps = [1e3, 2e3, 3e3, 4e3, 5e3, 6e3, 7e3].filter((p) => p < net);
+          spHtml = '<div class="kenbox"><div class="ahead"><span class="alabel">2つ目の支払い方法</span><button type="button" class="aclr" data-spclr="1">分けるのをやめる</button></div>\n    <div class="row pay" role="group" aria-label="'.concat(l, 'の2つ目の支払い方法">').concat(others.map((p) => '<button type="button" data-spp="'.concat(p, '" class="').concat(sp && sp.pay === p ? "on" : "", '">').concat(p, "</button>")).join(""), '</div>\n    <div class="paylabel" style="margin-top:8px">2つ目で払う金額</div><div class="presets" style="--n:').concat(Math.min(sps.length + 1, 8), '">').concat(sps.map((p) => '<button type="button" class="pre'.concat(sa === p ? " on" : "", '" data-spa="').concat(p, '">').concat(yen(p), "</button>")).join(""), '<button type="button" class="pre other').concat(spPad || sa && !sps.includes(sa) ? " on" : "", '" data-sppad="1">その他</button></div>\n    ').concat(spPad ? padHtml : "", '<p class="note kenrest">').concat(!sp || !sp.pay ? "2つ目の支払い方法を選んでください" : !sa ? "2つ目で払う金額を選んでください" : "".concat(esc(k.pay[key]), ' <b class="num">').concat(yen(net - sa), "</b> ＋ ").concat(esc(sp.pay), ' <b class="num">').concat(yen(sa), "</b> ＝ ").concat(yen(net)), "</p></div>");
+        }
+      }
+      return '<div class="arow'.concat(a ? " has" : "", '" data-k="').concat(key, '">\n   <div class="ahead"><span class="alabel">').concat(l, '</span><span class="aval num">').concat(a ? yen(a) : "—", "</span>").concat(a ? '<button type="button" class="aclr" data-clr="1" aria-label="'.concat(l, 'を消す">消す</button>') : "", '</div>\n   <div class="presets').concat(ps.length ? "" : " solo", '" style="--n:').concat(ps.length + 1, '">').concat(ps.map((p) => '<button type="button" class="pre'.concat(a === p ? " on" : "", '" data-p="').concat(p, '">').concat(yen(p), "</button>")).join(""), '<button type="button" class="pre other').concat(isPad || a && !ps.includes(a) ? " on" : "", '" data-pad="1">').concat(ps.length ? "その他" : "金額を入力", "</button></div>\n   ").concat(isPad ? padHtml : "", "\n   ").concat(kenHtml, "\n   ").concat(payHtml, "\n   ").concat(spHtml, "\n   ").concat(key === "jihi" && a && (hk === "自費診療" || hk === "自賠責") && !B && !S && (k.azState || !sp) ? '<div class="azopt">'.concat(k.azState ? '<span class="note">'.concat(esc(k.azReason || ""), "の預り金：").concat(esc(k.azState), "（").concat(fmtMD(k.azDate), "）</span>") : '<button type="button" class="azbtn'.concat(k.azukari ? " on" : "", '" data-az="1" aria-pressed="').concat(k.azukari ? "true" : "false", '">').concat(k.azukari ? "✓ " : "").concat(hk === "自賠責" ? "自賠責の確認待ち（預り金）" : "保険証忘れ（預り金）", '</button><span class="note">').concat(hk === "自賠責" ? "保険会社の確認がとれたら、次の会計か「締め」タブで返金します" : "保険証を持ってきたら、その日の会計で精算します", "</span>"), "</div>") : "", "\n   ").concat(key === "card" && a ? '<div class="row chips" style="margin-top:8px"><span class="note" style="align-self:center">購入</span>'.concat(["新規", "再購入"].map((t) => '<button type="button" data-ct="'.concat(t, '" class="').concat(k.cardType === t ? "on" : "", '">').concat(t, "</button>")).join(""), "</div>") : "", "\n  </div>");
     }).join("") + (closed.length ? '<div class="addrow">'.concat(closed.map((key) => '<button type="button" data-open="'.concat(key, '">＋ ').concat(ITEMS.find((x) => x[0] === key)[1], "</button>")).join(""), "</div>") : "");
   }
   $("amts").addEventListener("click", (e) => {
@@ -1234,6 +1255,38 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       } else if (padVal.length < 7) padVal = (padVal + x).replace(/^0+/, "");
     } else if (b.dataset.az) {
       k.azukari = !k.azukari;
+    } else if (b.dataset.spopen) {
+      k._spOpen[key] = true;
+      const o = (PAY_OK[key] || PAYS).filter((p) => p !== "商品券" && p !== k.pay[key]);
+      k.split[key] = { pay: o[0] || "", amt: 0 };
+    } else if (b.dataset.spclr) {
+      delete k.split[key];
+      k._spOpen[key] = false;
+      if (padKey === "sp:" + key) padKey = "";
+    } else if (b.dataset.spp) {
+      k.split[key] = k.split[key] || { amt: 0 };
+      k.split[key].pay = b.dataset.spp;
+    } else if (b.dataset.spa) {
+      k.split[key] = k.split[key] || { pay: "" };
+      const p = +b.dataset.spa;
+      k.split[key].amt = k.split[key].amt === p ? 0 : p;
+      if (padKey === "sp:" + key) padKey = "";
+    } else if (b.dataset.sppad) {
+      if (padKey === "sp:" + key) {
+        padKey = "";
+      } else {
+        padKey = "sp:" + key;
+        padVal = String((k.split[key] || {}).amt || "");
+      }
+    } else if (b.dataset.key && padKey === "sp:" + key) {
+      const x = b.dataset.key;
+      if (x === "←") padVal = padVal.slice(0, -1);
+      else if (x === "C") padVal = "";
+      else if (x === "OK") {
+        padKey = "";
+        k.split[key] = k.split[key] || { pay: "" };
+        k.split[key].amt = +padVal || 0;
+      } else if (padVal.length < 7) padVal = (padVal + x).replace(/^0+/, "");
     } else if (b.dataset.use) {
       k._useHoken = true;
     } else if (b.dataset.p) {
@@ -1252,6 +1305,8 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         if (PRESETS[key] && PRESETS[key].includes(+padVal)) padVal = "";
       }
     } else if (b.dataset.pay) {
+      const sp = (k.split || {})[key];
+      if (sp && sp.pay === b.dataset.pay) sp.pay = k.pay[key];
       k.pay[key] = b.dataset.pay;
     } else if (b.dataset.ct) {
       k.cardType = b.dataset.ct;
@@ -1265,6 +1320,16 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       } else if (padVal.length < 7) padVal = (padVal + x).replace(/^0+/, "");
     }
     kenFix();
+    k.split = k.split || {};
+    {
+      const sp = k.split[key], a = +k.amt[key] || 0, net = a - kenOf(k, key);
+      if (sp && (!a || k.pay[key] === "商品券" || (+sp.amt || 0) >= net)) {
+        if (!a || k.pay[key] === "商品券") {
+          delete k.split[key];
+          k._spOpen && (k._spOpen[key] = false);
+        } else sp.amt = 0;
+      }
+    }
     $("k-msg").textContent = "";
     drawAmts();
     drawKai();
@@ -1336,22 +1401,34 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     for (const x of azs) {
       if (x.copay === "" || !(+x.copay >= 0 && +x.copay < x.amt)) return warn("".concat(fmtMD(x.date), "の預り金：本来の自己負担金を選んでください"));
     }
-    const v = { ...k, amt, ken, status: "会計済", kaikeiTime: k.kaikeiTime || hm() };
+    const split = {};
+    for (const key of Object.keys(k.split || {})) {
+      const sp = k.split[key], a = amt[key] || 0;
+      if (!a || !sp) continue;
+      const net = a - (k.pay[key] === "商品券" ? a : ken[key] || 0);
+      if (!sp.pay || !(+sp.amt > 0)) return warn("".concat(ITEMS.find((x) => x[0] === key)[1], "：2つ目の支払い方法と金額を選んでください（分けない場合は「分けるのをやめる」）"));
+      if (+sp.amt >= net) return warn("".concat(ITEMS.find((x) => x[0] === key)[1], "：2つ目の金額は").concat(yen(net), "より少なくしてください"));
+      split[key] = { pay: sp.pay, amt: +sp.amt };
+    }
+    const v = { ...k, amt, ken, split, status: "会計済", kaikeiTime: k.kaikeiTime || hm() };
     delete v._useHoken;
     delete v._kenOpen;
     delete v._open;
     delete v._az;
+    delete v._spOpen;
     if (azs.length && !S && !B) v.azSettle = azs.map((x) => ({ id: x.id, hoken: x.hoken, copay: +x.copay }));
     if (B) {
       ["hoken", "jihi", "shinkyu"].forEach((key) => {
         delete v.amt[key];
         delete v.ken[key];
+        delete v.split[key];
       });
       v.chk = {};
     }
     if (S) {
       v.amt = {};
       v.ken = {};
+      v.split = {};
       v.chk = Object.fromEntries(Object.entries(v.chk).filter(([key]) => S_CHECKS.includes(key) || key === "tojitsu"));
     }
     delete v._pending;
@@ -1437,10 +1514,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("listKpi").innerHTML = '<div class="hl">来院数（会計済）<b>'.concat(vis.length, "</b></div><div>会計待ち<b>").concat(w, "</b></div><div>売上（現金＋クレジット）<b>").concat(yen(cd.C + cd.K), "</b></div><div>Wellnessカード利用<b>").concat(yen(cd.Q), "</b></div><div>商品券（売上に含めない）<b>").concat(yen(cd.ken), "</b></div><div>無料相談のみ<b>").concat(done.filter(isS).length, "</b></div><div>購入のみ<b>").concat(done.filter(isB).length, "</b></div>").concat(cd.hkN ? "<div>預り金の返金<b>−".concat(yen(cd.hk), "</b></div>") : "") + STAFF.map((s) => "<div>".concat(s, "<b>").concat(vis.filter((r) => r.staff === s).length, '<small style="font-size:14px"> 人</small></b></div>')).join("");
     $("failedBox").innerHTML = failed.length ? '<div class="dupbox"><h3>送信できなかった記録</h3>'.concat(failed.map((q, i) => '<div class="dupg"><span>'.concat(esc(q.data.visit ? q.data.visit.name + " 様（" + (q.data.visit.time || "") + "）" : q.action), '</span><span class="warn" style="font-size:14px">').concat(esc(q.error), '</span><button data-fix="').concat(i, '">直して送り直す</button><button data-drop="').concat(i, '">取り消す</button></div>')).join(""), "</div>") : "";
     $("listBody").innerHTML = rows.map((r) => {
-      const pays = [...new Set(AMT.filter((key) => {
-        var _a;
-        return (_a = r.amt) == null ? void 0 : _a[key];
-      }).map((key) => r.pay[key]).concat(kenSum(r) ? ["商品券"] : []))].join("・");
+      const pays = [...new Set(AMT.flatMap((key) => payParts(r, key).map(([q]) => q)).concat(kenSum(r) ? ["商品券"] : []))].join("・");
       const kn = kenSum(r);
       const ck = Object.keys(r.chk || {}).filter((key) => r.chk[key]).map((key) => CL[key]).join("、");
       const kb = isH(r) ? "預り金の返金（".concat(r.hoken === "自賠責" ? "自賠責" : "本来は" + r.hoken, "）") : isS(r) ? "無料相談のみ".concat(r.after ? "（" + r.after + "）" : "") : isB(r) ? "購入のみ" : (r.azukari ? "".concat(r.azReason || "保険証忘れ", "の預り金").concat(r.azState ? "・" + r.azState + "（" + fmtMD(r.azDate) + "）" : "・返金待ち", "／") : "") + r.kubun + (r.newR ? "（".concat(r.newR, "）") : "") + (r.reR ? "（".concat(r.reR, "）") : "") + (r.hoken && r.hoken !== "健康保険" ? "・".concat(r.hoken) : "");
