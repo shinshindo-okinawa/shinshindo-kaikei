@@ -124,7 +124,12 @@ button.kenlink{margin-top:4px;font-weight:700}
 .azrow{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--bg)}.azrow.over{border:2px solid var(--red);background:#fff4f1}
 .azhead{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}.azform{margin-top:10px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;background:var(--panel)}
 .azform .presets{margin-top:6px}.azin{width:140px;min-height:44px;padding:4px 10px;font-size:16px;border:1px solid var(--line);border-radius:10px}
-.azref{font-size:18px;margin:10px 0 6px}.azsum{margin-top:10px;padding:10px 12px;border:2px solid var(--ink);border-radius:10px;background:#fffbe6}.azsum div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}.azsumT{font-size:20px}.azrecent{margin-top:10px}.azrecent summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.azref{font-size:18px;margin:10px 0 6px}.azdet{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:0 0 16px}.azdet>summary{list-style:none;cursor:pointer;min-height:52px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 14px}.azdet>summary::-webkit-details-marker{display:none}
+.azdet>summary::before{content:'▶';font-size:12px;color:var(--sub)}.azdet[open]>summary::before{content:'▼'}.azdt{font-weight:bold;font-size:17px}.azdc{font-size:15px}.azdbody{padding:0 14px 12px}
+.azdet.prio{border:2px solid var(--ink);background:#fffbe6}.azbadge{display:inline-block;background:var(--yel);color:var(--ink);border:1px solid var(--ink);border-radius:999px;padding:1px 10px;font-size:13px;font-weight:bold;margin-left:6px}
+.azrow.today{border:2px solid var(--ink)}#waitList button.azwait{border-left:6px solid var(--yel)}.azalert{display:inline-block;background:#fffbe6;border:2px solid var(--ink);border-radius:8px;padding:6px 10px;font-weight:bold;color:var(--ink)}
+.azprio{margin:0 0 16px;border:2px solid var(--ink)!important;background:#fffbe6}.azprio h3{font-size:18px}
+.azsum{margin-top:10px;padding:10px 12px;border:2px solid var(--ink);border-radius:10px;background:#fffbe6}.azsum div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}.azsumT{font-size:20px}.azrecent{margin-top:10px}.azrecent summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .nfill{flex-wrap:wrap;gap:8px}.nfill input{width:200px;min-height:44px;padding:4px 10px;font-size:16px}.nfill button{min-height:44px;padding:4px 16px}
 .pidin{display:flex;gap:6px;align-items:center}.pidin input{width:120px;min-height:40px;padding:4px 8px;font-size:16px}.pidin button{min-height:40px;padding:4px 12px}
 .presets{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:6px}.presets.solo{grid-template-columns:minmax(0,220px)}
@@ -221,10 +226,10 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
    <h2 id="kStaffH">担当（必須）</h2>
    <div class="row chips" id="k-staff"></div>
    <div id="k-soudan" hidden><h2>相談のあと</h2><div class="row chips" id="after"></div></div>
+   <div id="k-az"></div>
    <div id="k-amtBox">
     <h2>金額と支払い方法</h2>
     <div id="amts" class="amts2"></div>
-    <div id="k-az"></div>
     <p class="note" id="kenNote" hidden>心身堂商品券での支払いは、レセコンでは0円で登録してください。販売データには入らず、記録として残ります。</p>
     <p class="note">心身堂商品券（プレゼント用）は自由診療・鍼灸・物販のみ。自己負担金とWellnessカード購入には使えません。</p>
    </div>
@@ -855,7 +860,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     }
     if (!c && !u.pid && !S && u.kubun === "新患" && u.name) info = "患者番号はあとから入れられます（会計後に「本日の記録」で入力）。番号を入れた時点でマスタに追加します。";
     const azs = azFor(c || (u.pid ? byPid.get(normPid(u.pid)) : null));
-    if (azs.length) info += (info ? "<br>" : "") + '<span class="warn">預り金（返金待ち）があります：'.concat(azs.map((x) => fmtMD(x.date) + " " + yen(x.amt) + "（" + (x.reason || "保険証忘れ") + "）").join("、"), "。今日の会計の画面で、前回分と合わせて精算できます。</span>");
+    if (azs.length) info += (info ? "<br>" : "") + '<span class="azalert">預り金（返金待ち）があります：'.concat(azs.map((x) => fmtMD(x.date) + " " + yen(x.amt) + "（" + (x.reason || "保険証忘れ") + "）").join("、"), "。今日の会計の画面で、前回分と合わせて精算できます。</span>");
     $("u-cinfo").innerHTML = info;
     $("u-sum").textContent = u.name ? "".concat(u.name, " 様") : B ? "名前なしの購入" : "—";
     $("u-sumd").innerHTML = u.name ? [u.pid ? "No." + esc(u.pid) : "", S ? "無料相談のみ" : B ? "購入のみ" : esc(u.kubun) + (u.newR ? "（" + esc(u.newR) + "）" : "") + (u.reR ? "（" + esc(u.reR) + "）" : ""), S ? "" : esc(u.hoken), u.staff ? "担当 " + esc(u.staff) : "", u.chk.tojitsu ? "当日予約" : ""].filter(Boolean).join("・") : "患者様を選ぶか入力してください";
@@ -1027,6 +1032,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("u-save").disabled = true;
     await sendVisit(v, (sv, queued) => {
       m.textContent = queued ? "".concat(v.name, " 様を端末に一時保存しました（つながったら自動で送ります）") : prev ? "受付内容を保存しました" : B ? "".concat(dispName(v.name), "の会計に進みます") : "".concat(v.name, " 様を受付しました");
+      if (!queued && !B && azOfRow(sv).length) m.innerHTML = esc(m.textContent) + '<br><span class="azalert">この方は預り金（返金待ち）があります。会計の画面で精算してください。</span>';
       resetUke();
       if (next || prev && selId === v.id) {
         openKai(v.id);
@@ -1056,7 +1062,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   function drawWait() {
     const w = rows.filter((r) => r.status === "受付");
     const done = rows.filter((r) => r.status !== "受付");
-    $("waitList").innerHTML = (w.length ? w.map((r) => '<button type="button" data-id="'.concat(esc(r.id), '" class="').concat(selId === r.id ? "on" : "", '"><b>').concat(esc(dispName(r.name)), "</b><small>").concat(esc(r.time), " 受付・").concat(esc(modeLabel(r))).concat(r.staff ? "・" + esc(r.staff) : "").concat(r._pending ? "・未送信" : "", "</small></button>")).join("") : '<p class="note">会計待ちの方はいません。</p>') + (done.length ? '<details style="margin-top:12px"><summary class="note">会計済み '.concat(done.length, "人（直すとき）</summary>").concat(done.map((r) => '<button type="button" data-id="'.concat(esc(r.id), '" class="').concat(selId === r.id ? "on" : "", '"><b>').concat(esc(r.name), " 様</b><small>").concat(esc(r.kaikeiTime || r.time), " 会計済</small></button>")).join(""), "</details>") : "");
+    $("waitList").innerHTML = (w.length ? w.map((r) => '<button type="button" data-id="'.concat(esc(r.id), '" class="').concat(selId === r.id ? "on" : "").concat(azOfRow(r).length ? " azwait" : "", '"><b>').concat(esc(dispName(r.name)), "</b>").concat(azOfRow(r).length ? '<span class="azbadge">預り金あり</span>' : "", "<small>").concat(esc(r.time), " 受付・").concat(esc(modeLabel(r))).concat(r.staff ? "・" + esc(r.staff) : "").concat(r._pending ? "・未送信" : "", "</small></button>")).join("") : '<p class="note">会計待ちの方はいません。</p>') + (done.length ? '<details style="margin-top:12px"><summary class="note">会計済み '.concat(done.length, "人（直すとき）</summary>").concat(done.map((r) => '<button type="button" data-id="'.concat(esc(r.id), '" class="').concat(selId === r.id ? "on" : "", '"><b>').concat(esc(r.name), " 様</b><small>").concat(esc(r.kaikeiTime || r.time), " 会計済</small></button>")).join(""), "</details>") : "");
   }
   $("waitList").onclick = (e) => {
     const b = e.target.closest("button[data-id]");
@@ -1362,6 +1368,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     drawAll();
     if (ok) scrollTo(0, 0);
   };
+  const azOfRow = (r) => isH(r) || isS(r) || isB(r) ? [] : azFor({ cid: r.cid, pid: r.pid }).filter((x) => x.id !== r.id && x.date <= date);
   const kAzList = () => {
     if (!k || isS(k) || isB(k)) return [];
     const c = cById(k.cid) || (k.pid ? byPid.get(normPid(k.pid)) : null);
@@ -1381,7 +1388,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       sm.innerHTML = "";
       return;
     }
-    el.innerHTML = '<div class="dupbox" style="margin-top:14px"><h3>前回の預り金（返金待ち '.concat(list.length, '件）</h3><p class="note" style="margin:0 0 6px">精算すると、今日のお会計に前回分の本来の自己負担金を足し、預り金をお返しします（差し引きでお受け取り・お返し）。</p>') + list.map((x) => {
+    el.innerHTML = '<div class="dupbox azprio"><h3>この方は預り金（返金待ち '.concat(list.length, '件）があります</h3><p class="note" style="margin:0 0 6px">精算すると、今日のお会計に前回分の本来の自己負担金を足し、預り金をお返しします（差し引きでお受け取り・お返し）。</p>') + list.map((x) => {
       const o = k._az[x.id] || (k._az[x.id] = { on: false, hoken: x.reason === "自賠責の確認待ち" ? "自賠責" : "健康保険", copay: x.reason === "自賠責の確認待ち" ? "0" : "" }), jb = x.reason === "自賠責の確認待ち", cp = o.copay === "" ? null : +o.copay, ps = [0].concat(PRESETS.hoken).filter((p) => p < x.amt);
       return '<div class="azrow'.concat(x.over ? " over" : "", '"><div class="azhead"><span><b>').concat(fmtMD(x.date), "</b>　").concat(esc(x.reason || "保険証忘れ"), '</span><span class="num">預り金 <b>').concat(yen(x.amt), "</b>（").concat(esc(x.pay), '）</span><span class="note">受け取ってから ').concat(x.days, "日</span></div>") + '<div class="row" style="margin-top:8px"><button type="button" class="azbtn'.concat(o.on ? " on" : "", '" data-kaz="').concat(esc(x.id), '" aria-pressed="').concat(o.on, '">').concat(o.on ? "✓ この会計で精算する" : "この会計で精算する", "</button></div>") + (o.on ? '<div class="azform">'.concat(jb ? '<p class="note" style="margin:0">自賠責：保険会社の確認がとれたので、預り金を全額お返しします（本来の自己負担金 ¥0）。窓口負担がある場合は金額を選んでください。</p>' : '<div class="paylabel">本来の保険</div><div class="row chips">'.concat(["健康保険", "労災", "自賠責"].map((t) => '<button type="button" data-kazh="'.concat(t, '" data-for="').concat(esc(x.id), '" class="').concat(o.hoken === t ? "on" : "", '">').concat(t, "</button>")).join(""), "</div>")) + '<div class="paylabel" style="margin-top:10px">前回分の本来の自己負担金</div><div class="presets" style="--n:'.concat(Math.min(ps.length, 6), '">').concat(ps.map((p) => '<button type="button" class="pre'.concat(cp === p ? " on" : "", '" data-kazc="').concat(p, '" data-for="').concat(esc(x.id), '">').concat(yen(p), "</button>")).join(""), "</div>") + '<div class="row" style="align-items:center;gap:8px;margin-top:8px"><span class="note">その他の金額</span><input class="azin" style="width:160px;flex:none" type="text" inputmode="numeric" data-kazin="'.concat(esc(x.id), '" value="').concat(cp !== null && !ps.includes(cp) ? cp : "", '" placeholder="例：900"><span class="note">円</span></div></div>') : "") + "</div>";
     }).join("") + "</div>";
@@ -1758,7 +1765,14 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   };
   let az = { days: 15, open: [], recent: [], at: 0, loading: false, err: "" }, azOpen = "", azArm = "", azMsgT = "";
   const azF = {};
-  const azFor = (c) => c ? az.open.filter((x) => c.pid && x.pid === c.pid || x.cid === c.cid) : [];
+  const azRecalc = () => az.open.forEach((x) => {
+    x.days = Math.round((/* @__PURE__ */ new Date(date + "T00:00:00Z") - /* @__PURE__ */ new Date(x.date + "T00:00:00Z")) / 864e5);
+    x.over = x.days >= az.days;
+  });
+  const azFor = (c) => {
+    azRecalc();
+    return c ? az.open.filter((x) => c.pid && x.pid === c.pid || x.cid === c.cid) : [];
+  };
   async function azLoad(force) {
     if (az.loading || !force && az.at && Date.now() - az.at < 3e5) return;
     az.loading = true;
@@ -1789,6 +1803,12 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       msgFn('<span class="warn">' + esc(netErr(e) ? "サーバーにつながりません。つながってからもう一度押してください" : e.message) + "</span>");
     }
   }
+  let azDetOpen = null;
+  const azToday = () => {
+    const ids = /* @__PURE__ */ new Set();
+    rows.filter((r) => !isH(r)).forEach((r) => azOfRow(r).forEach((x) => ids.add(x.id)));
+    return ids;
+  };
   function drawAz() {
     const el = $("azBox");
     if (!el) return;
@@ -1796,20 +1816,26 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       azLoad();
       return;
     }
-    const over = az.open.filter((x) => x.over).length;
-    let h = '<div class="dupbox"><h3>預り金（保険証忘れ・自賠責の確認待ち）の返金待ち '.concat(az.open.length, "件").concat(over ? '（<span class="warn">目安の日数を過ぎたもの '.concat(over, "件</span>）") : "", "</h3>") + '<div class="row" style="align-items:center;gap:8px;margin:0 0 6px;flex-wrap:wrap"><span class="note">受け取ってから</span><input id="az-days" class="azin" style="width:90px;flex:none" type="text" inputmode="numeric" value="'.concat(az.days, '" aria-label="目立たせる日数"><span class="note">日を過ぎたら目立たせる</span><button type="button" id="az-dsave">日数を変更</button></div>');
+    azRecalc();
+    const over = az.open.filter((x) => x.over).length, td = azToday();
+    az.open.sort((a, b) => td.has(b.id) - td.has(a.id) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const open = azDetOpen === null ? td.size > 0 : azDetOpen;
+    let h = '<details class="azdet'.concat(td.size ? " prio" : "", '" id="azDet"').concat(open ? " open" : "", '><summary><span class="azdt">預り金の確認</span><span class="azdc">返金待ち <b>').concat(az.open.length, "</b>件").concat(td.size ? '・<span class="azbadge">本日来院 '.concat(td.size, "件</span>") : "").concat(over ? '・<span class="warn">目安を過ぎたもの '.concat(over, "件</span>") : "", '</span></summary><div class="azdbody">') + '<div class="row" style="align-items:center;gap:8px;margin:0 0 6px;flex-wrap:wrap"><span class="note">受け取ってから</span><input id="az-days" class="azin" style="width:90px;flex:none" type="text" inputmode="numeric" value="'.concat(az.days, '" aria-label="目立たせる日数"><span class="note">日を過ぎたら目立たせる</span><button type="button" id="az-dsave">日数を変更</button></div>');
     if (az.loading && !az.open.length) h += '<p class="note" style="margin:0">読み込み中…</p>';
     else if (az.err) h += '<p class="warn" style="margin:0">'.concat(esc(az.err), "</p>");
     else if (!az.open.length) h += '<p class="note" style="margin:0">返金待ちの預り金はありません。</p>';
     h += az.open.map((x) => {
       const jb = x.reason === "自賠責の確認待ち", o = azOpen === x.id, f = azF[x.id] || (azF[x.id] = { hoken: jb ? "自賠責" : "健康保険", copay: jb ? "0" : "" }), cp = f.copay === "" ? null : +f.copay, ok = cp !== null && cp >= 0 && cp < x.amt, early = date < x.date;
       const ps = [0].concat(PRESETS.hoken).filter((p) => p < x.amt);
-      return '<div class="azrow'.concat(x.over ? " over" : "", '"><div class="azhead"><span><b>').concat(fmtMD(x.date), "</b>　").concat(esc(x.name), " 様").concat(x.pid ? "（No." + esc(x.pid) + "）" : "", '　<span class="badge">').concat(esc(x.reason || "保険証忘れ"), '</span></span><span class="num">預り金 <b>').concat(yen(x.amt), "</b>（").concat(esc(x.pay), '）</span><span class="').concat(x.over ? "warn" : "note", '">受け取ってから ').concat(x.days, "日").concat(x.over ? "・目安を過ぎています" : "", "</span></div>") + '<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" data-azopen="'.concat(esc(x.id), '" class="').concat(o ? "on" : "", '">').concat(jb ? "保険会社の確認がとれた（返金する）" : "保険証を持ってきた（返金する）", '</button><button type="button" data-azconf="').concat(esc(x.id), '">').concat(azArm === "c" + x.id ? "本当に確定する" : jb ? "返金なし（このまま確定）" : "返金なし（自費で確定）", "</button></div>") + (o ? '<div class="azform"><div class="paylabel">本来の保険</div><div class="row chips">'.concat(["健康保険", "労災", "自賠責"].map((t) => '<button type="button" data-azh="'.concat(t, '" data-for="').concat(esc(x.id), '" class="').concat(f.hoken === t ? "on" : "", '">').concat(t, "</button>")).join(""), "</div>") + '<div class="paylabel" style="margin-top:10px">本来の自己負担金（レセコンで保険の会計にした額）</div><div class="presets" style="--n:'.concat(Math.min(ps.length, 6), '">').concat(ps.map((p) => '<button type="button" class="pre'.concat(cp === p ? " on" : "", '" data-azc="').concat(p, '" data-for="').concat(esc(x.id), '">').concat(yen(p), "</button>")).join(""), "</div>") + '<div class="row" style="align-items:center;gap:8px;margin-top:8px"><span class="note">その他の金額</span><input class="azin" style="width:160px;flex:none" type="text" inputmode="numeric" data-azin="'.concat(esc(x.id), '" value="').concat(cp !== null && !ps.includes(cp) ? cp : "", '" placeholder="例：900"><span class="note">円</span></div>') + '<p class="azref" data-azref="'.concat(esc(x.id), '">').concat(azRefText(x, cp), "</p>") + '<p class="note" style="margin:0 0 8px">返金した日：'.concat(fmtMD(date), "（この日の販売データに、現金・自由診療 −").concat(yen(x.amt), '、現金・自己負担金 ＋<span data-azcp="').concat(esc(x.id), '">').concat(cp !== null && cp < x.amt ? yen(cp) : "本来の自己負担金", "</span> で入ります。来院数には入りません）").concat(early ? '<br><span class="warn">預かった日より前の日付になっています。画面上の日付を今日に戻してください</span>' : "", "</p>") + '<button type="button" class="on" data-azdo="'.concat(esc(x.id), '" ').concat(ok && !early ? "" : "disabled", ">").concat(azArm === "r" + x.id ? "本当に返金する（".concat(yen(x.amt - cp), "・現金）") : "返金を確定する", "</button></div>") : "") + "</div>";
+      return '<div class="azrow'.concat(x.over ? " over" : "").concat(td.has(x.id) ? " today" : "", '"><div class="azhead"><span>').concat(td.has(x.id) ? '<span class="azbadge">本日来院</span> ' : "", "<b>").concat(fmtMD(x.date), "</b>　").concat(esc(x.name), " 様").concat(x.pid ? "（No." + esc(x.pid) + "）" : "", '　<span class="badge">').concat(esc(x.reason || "保険証忘れ"), '</span></span><span class="num">預り金 <b>').concat(yen(x.amt), "</b>（").concat(esc(x.pay), '）</span><span class="').concat(x.over ? "warn" : "note", '">受け取ってから ').concat(x.days, "日").concat(x.over ? "・目安を過ぎています" : "", "</span></div>") + (td.has(x.id) ? '<p class="note" style="margin:6px 0 0">本日来院されています。会計の画面で、今日のお会計と合わせて精算できます。</p>' : "") + '<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" data-azopen="'.concat(esc(x.id), '" class="').concat(o ? "on" : "", '">').concat(jb ? "保険会社の確認がとれた（返金する）" : "保険証を持ってきた（返金する）", '</button><button type="button" data-azconf="').concat(esc(x.id), '">').concat(azArm === "c" + x.id ? "本当に確定する" : jb ? "返金なし（このまま確定）" : "返金なし（自費で確定）", "</button></div>") + (o ? '<div class="azform"><div class="paylabel">本来の保険</div><div class="row chips">'.concat(["健康保険", "労災", "自賠責"].map((t) => '<button type="button" data-azh="'.concat(t, '" data-for="').concat(esc(x.id), '" class="').concat(f.hoken === t ? "on" : "", '">').concat(t, "</button>")).join(""), "</div>") + '<div class="paylabel" style="margin-top:10px">本来の自己負担金（レセコンで保険の会計にした額）</div><div class="presets" style="--n:'.concat(Math.min(ps.length, 6), '">').concat(ps.map((p) => '<button type="button" class="pre'.concat(cp === p ? " on" : "", '" data-azc="').concat(p, '" data-for="').concat(esc(x.id), '">').concat(yen(p), "</button>")).join(""), "</div>") + '<div class="row" style="align-items:center;gap:8px;margin-top:8px"><span class="note">その他の金額</span><input class="azin" style="width:160px;flex:none" type="text" inputmode="numeric" data-azin="'.concat(esc(x.id), '" value="').concat(cp !== null && !ps.includes(cp) ? cp : "", '" placeholder="例：900"><span class="note">円</span></div>') + '<p class="azref" data-azref="'.concat(esc(x.id), '">').concat(azRefText(x, cp), "</p>") + '<p class="note" style="margin:0 0 8px">返金した日：'.concat(fmtMD(date), "（この日の販売データに、現金・自由診療 −").concat(yen(x.amt), '、現金・自己負担金 ＋<span data-azcp="').concat(esc(x.id), '">').concat(cp !== null && cp < x.amt ? yen(cp) : "本来の自己負担金", "</span> で入ります。来院数には入りません）").concat(early ? '<br><span class="warn">預かった日より前の日付になっています。画面上の日付を今日に戻してください</span>' : "", "</p>") + '<button type="button" class="on" data-azdo="'.concat(esc(x.id), '" ').concat(ok && !early ? "" : "disabled", ">").concat(azArm === "r" + x.id ? "本当に返金する（".concat(yen(x.amt - cp), "・現金）") : "返金を確定する", "</button></div>") : "") + "</div>";
     }).join("");
     if (az.recent.length) h += '<details class="azrecent"'.concat(azArm.startsWith("u") ? " open" : "", "><summary>最近30日の精算（").concat(az.recent.length, "件）</summary>").concat(az.recent.map((x) => '<div class="azrow"><div class="azhead"><span><b>'.concat(fmtMD(x.date), "</b>　").concat(esc(x.name), ' 様</span><span class="num">預り金 ').concat(yen(x.amt), '</span><span class="note">').concat(esc(x.state), "（").concat(fmtMD(x.stateDate), "）").concat(x.state === "返金済" ? "・本来は" + esc(x.hoken) : "", '</span><button type="button" data-azre="').concat(esc(x.id), '">').concat(azArm === "u" + x.id ? "本当に取り消す" : "精算を取り消す", "</button></div></div>")).join(""), "</details>");
-    h += '<div class="msg" id="azMsg" role="status">'.concat(azMsgT, "</div></div>");
+    h += '<div class="msg" id="azMsg" role="status">'.concat(azMsgT, "</div></div></details>");
     el.innerHTML = h;
   }
+  $("azBox").addEventListener("toggle", (e) => {
+    if (e.target && e.target.id === "azDet") azDetOpen = e.target.open;
+  }, true);
   const azRefText = (x, cp) => cp === null ? "本来の自己負担金を選ぶと、返金額が出ます" : cp >= x.amt ? '<span class="warn">自己負担金が預り金以上です。金額を確認してください</span>' : '返金額 <b class="num">'.concat(yen(x.amt - cp), '</b>（現金）<span class="note">　＝ 預り金 ').concat(yen(x.amt), " − 本来の自己負担金 ").concat(yen(cp), "</span>");
   const azSay = (t) => {
     azMsgT = t;
@@ -1953,6 +1979,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   function show(v) {
     if (v === "close") {
       azArm = "";
+      azDetOpen = null;
       azLoad(true);
     }
     document.querySelectorAll(".view").forEach((x) => x.classList.toggle("show", x.id === "v-" + v));
