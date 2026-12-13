@@ -270,6 +270,7 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
 <section class="view" id="v-close">
  <div id="closeWait"></div>
  <div id="azBox"></div>
+ <div id="bsBox"></div>
  <div id="noPidBox"></div>
  <h2>終業時に入力する4項目</h2>
  <div class="row" style="gap:16px">
@@ -1702,6 +1703,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   let infoAck = false;
   function drawClose() {
     drawAz();
+    drawBs();
     const np = newMissing();
     $("noPidBox").innerHTML = np.length ? '<div class="dupbox"><h3>新患の方で、まだ入っていない項目があります（'.concat(np.length, '人）</h3><p class="note" style="margin:2px 0 8px">販売データへ反映する前に入れておくと確実です。入れずに反映することもでき、あとからでも入れられます（番号を入れた時点でマスタに追加します）。</p>').concat(np.map((r) => '<div class="dupg nfill"><span>'.concat(esc(r.name), " 様</span>").concat(!r.pid ? '<input type="text" inputmode="numeric" autocomplete="off" data-nf="pid" data-for="'.concat(esc(r.id), '" placeholder="患者番号">') : "").concat(!r.birth ? '<input type="text" inputmode="numeric" autocomplete="off" data-nf="birth" data-for="'.concat(esc(r.id), '" placeholder="生年月日 例：19800115">') : "", '<button type="button" data-fill="').concat(esc(r.id), '">登録</button></div>')).join(""), '<p class="note" id="nfMsg" style="margin:6px 0 0"></p></div>') : "";
     ["staff", "resv", "bank", "flyer"].forEach((key) => {
@@ -2003,6 +2005,95 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     }
     document.querySelectorAll('[data-azc][data-for="'.concat(id, '"]')).forEach((z) => z.classList.toggle("on", cp !== null && +z.dataset.azc === cp));
   });
+  let bs = { list: [], on: false, at: 0, loading: false, err: "" }, bsOpen = false, bsMsg = "";
+  const bsF = {};
+  async function bsLoad() {
+    if (bs.loading) return;
+    bs.loading = true;
+    try {
+      const r = await call("birthSexMissing", { month: date.slice(0, 7) });
+      if (!r.ok) throw new Error(r.error);
+      Object.assign(bs, { list: r.list, on: r.on, err: "" });
+    } catch (e) {
+      bs.err = netErr(e) ? "サーバーにつながらないため読めません" : e.message;
+    }
+    bs.at = Date.now();
+    bs.loading = false;
+    if (curView === "close") drawBs();
+  }
+  function drawBs() {
+    const el = $("bsBox");
+    if (!el) return;
+    if (!bs.at) {
+      el.innerHTML = "";
+      return;
+    }
+    if (!bs.list.length && !bs.err) {
+      el.innerHTML = "";
+      return;
+    }
+    let h = '<details class="azdet" id="bsDet"'.concat(bsOpen ? " open" : "", '><summary><span class="azdt">生年月日・性別の入力</span><span class="azdc">今月来院された方で、マスタに生年月日・性別がない方 <b>').concat(bs.list.length, '</b>人</span></summary><div class="azdbody">') + '<p class="note" style="margin:0 0 8px">台帳から追加した方などです。月別シートの生年月日・性別はマスタを表示しているので、ここで入れるとマスタと月別シートの両方に出ます。入っている値は書き換えません。'.concat(bs.on ? "" : '<br><span class="warn">設定「マスタへの書き込み」が「しない」のため、切り替えるまで保存できません。</span>', "</p>");
+    if (bs.err) h += '<p class="warn">'.concat(esc(bs.err), "</p>");
+    h += bs.list.map((x) => {
+      const f = bsF[x.pid] || (bsF[x.pid] = { birth: "", sex: "" }), b = parseBirth(f.birth);
+      return '<div class="azrow"><div class="azhead"><span><b>No.'.concat(esc(x.pid), "</b>　").concat(esc(x.name), ' 様</span></div><div class="row" style="align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap">') + (x.needBirth ? '<span class="note">生年月日</span><input class="azin" style="width:170px;flex:none" type="text" inputmode="numeric" data-bsb="'.concat(esc(x.pid), '" value="').concat(esc(f.birth), '" placeholder="例：19800412"><span class="note" data-bsbn="').concat(esc(x.pid), '">').concat(b ? b + "（" + ageOf(b) + "歳）" : "", "</span>") : '<span class="note">生年月日：入力済み</span>') + (x.needSex ? '<span class="note" style="margin-left:8px">性別</span><div class="row chips">'.concat(["男", "女"].map((t) => '<button type="button" data-bss="'.concat(t, '" data-for="').concat(esc(x.pid), '" class="').concat(f.sex === t ? "on" : "", '">').concat(t, "</button>")).join(""), "</div>") : '<span class="note">性別：入力済み</span>') + '<button type="button" class="on" data-bsave="'.concat(esc(x.pid), '" ').concat(bs.on ? "" : "disabled", ">保存</button></div></div>");
+    }).join("");
+    h += '<div class="msg" id="bsMsg" role="status">'.concat(bsMsg, "</div></div></details>");
+    el.innerHTML = h;
+  }
+  $("bsBox").addEventListener("toggle", (e) => {
+    if (e.target && e.target.id === "bsDet") bsOpen = e.target.open;
+  }, true);
+  $("bsBox").addEventListener("input", (e) => {
+    const el = e.target;
+    if (!el.dataset || !el.dataset.bsb) return;
+    const id = el.dataset.bsb;
+    bsF[id].birth = el.value;
+    const b = parseBirth(el.value), n = document.querySelector('[data-bsbn="'.concat(id, '"]'));
+    if (n) n.textContent = b ? b + "（" + ageOf(b) + "歳）" : "";
+  });
+  $("bsBox").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.bss) {
+      bsF[b.dataset.for].sex = bsF[b.dataset.for].sex === b.dataset.bss ? "" : b.dataset.bss;
+      drawBs();
+      return;
+    }
+    if (b.dataset.bsave) {
+      const id = b.dataset.bsave, x = bs.list.find((y) => y.pid === id), f = bsF[id];
+      if (!x) return;
+      const birth = x.needBirth && f.birth ? parseBirth(f.birth) : "", sex = x.needSex ? f.sex : "";
+      if (x.needBirth && f.birth && !birth) {
+        bsMsg = '<span class="warn">生年月日は数字8桁で入れてください（例：19800412）</span>';
+        drawBs();
+        return;
+      }
+      if (!birth && !sex) {
+        bsMsg = '<span class="warn">生年月日か性別を入れてください</span>';
+        drawBs();
+        return;
+      }
+      b.disabled = true;
+      try {
+        const r = await call("setBirthSex", { pid: id, birth, sex });
+        if (!r.ok) throw new Error(r.error);
+        bsMsg = "No.".concat(esc(id), " ").concat(esc(x.name), " 様の").concat([birth && "生年月日", sex && "性別"].filter(Boolean).join("・"), "をマスタに入れました");
+        const c = byPid.get(normPid(id));
+        if (c) {
+          if (birth && !c.birth) c.birth = birth;
+          if (sex && !c.sex) c.sex = sex;
+        }
+        if (birth) x.needBirth = false;
+        if (sex) x.needSex = false;
+        bs.list = bs.list.filter((y) => y.needBirth || y.needSex);
+        delete bsF[id];
+      } catch (err) {
+        bsMsg = '<span class="warn">' + esc(netErr(err) ? "サーバーにつながりません" : err.message) + "</span>";
+      }
+      drawBs();
+    }
+  });
   let mwArm = false, mwLast = null;
   $("mw-month").value = date.slice(0, 7);
   async function monthWrite(apply) {
@@ -2055,6 +2146,8 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       azArm = "";
       azDetOpen = null;
       azLoad(true);
+      bsMsg = "";
+      bsLoad();
     }
     document.querySelectorAll(".view").forEach((x) => x.classList.toggle("show", x.id === "v-" + v));
     document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
