@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>会計入力 操作ガイド</title>
+<meta name="claude:search" content="院内スタッフ向けの会計入力システム操作ガイド。業務スタート前の登録、受付、会計、本日の記録、締めまでの1日の流れを、画面と同じ見た目のボタンで説明する。困った場面を探せる一覧と、印を付けながら進める練習チェックリストがある。業務マニュアル、操作説明書のようなページ。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef1f4);--sub:light-dark(#4f5965,#a9b3be);--line:light-dark(#aeb7c1,#3a434d);--panel:light-dark(#eef1f4,#1a2027);--yel:#ffd84a;--red:light-dark(#c8371e,#ff7a5c);--btn:light-dark(#eef1f4,#232a33);--sel:light-dark(#101418,#eef1f4);--selink:light-dark(#fff,#101418)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.7 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.n{font-family:Manrope,"Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums}
+.band{padding-block:clamp(32px,5vw,72px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.band>*{max-width:1240px;margin-inline:auto}
+.alt{background:var(--panel)}
+h2{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0 0 10px;font-weight:900}
+h3{font-size:19px;margin:28px 0 10px;line-height:1.35}
+p{margin:0 0 12px}
+.lead{color:var(--sub);max-width:46em;margin-bottom:24px}
+a{color:inherit}
+.ub{display:inline-flex;align-items:center;gap:6px;font-size:.92em;line-height:1.3;background:var(--btn);border:1px solid var(--line);border-radius:9px;padding:3px 10px;white-space:nowrap;font-weight:500}
+.ub.on{background:var(--sel);color:var(--selink);border-color:var(--sel)}
+.ub.dark{background:var(--sel);color:var(--selink);border:0;font-weight:700}
+.ub.y{background:var(--yel);color:#101418;border-color:#e0b800}
+mark{background:var(--yel);color:#101418;padding:0 4px;border-radius:4px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<style>
+#top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
+#top h1{font-size:clamp(34px,5.2vw,52px);line-height:1.05;margin:6px 0 16px;font-weight:900}
+.kicker{font-size:15px;color:var(--sub);font-weight:500}
+.go{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.go a{display:inline-flex;align-items:center;min-height:48px;padding:10px 18px;border-radius:12px;text-decoration:none;font-weight:700;border:1px solid var(--line);background:var(--bg)}
+.go a.p{background:var(--sel);color:var(--selink);border-color:var(--sel)}
+.note{border-left:4px solid var(--yel);padding:10px 14px;background:var(--panel);border-radius:0 10px 10px 0;font-size:15px;margin-top:22px}
+.pad{background:linear-gradient(160deg,#2b3138,#0c0f12);border-radius:30px;padding:16px;box-shadow:0 30px 50px -28px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.18)}
+.scr{background:#fff;color:#101418;border-radius:16px;overflow:hidden;font-size:12.5px;line-height:1.4}
+.scr .hd{display:flex;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #aeb7c1;font-weight:700;font-size:14px}
+.scr .hd span{font-weight:400;color:#4f5965;font-size:12.5px}
+.tabs{display:flex;gap:4px;padding:7px 10px;border-bottom:1px solid #aeb7c1;overflow:hidden}
+.tabs i{font-style:normal;flex:none;padding:5px 9px;border-radius:7px;background:#eef1f4;border:1px solid #aeb7c1;white-space:nowrap}
+.tabs i.on{background:#101418;color:#fff;border-color:#101418}
+.bd{display:grid;grid-template-columns:minmax(0,1fr) 38%;gap:12px;padding:12px 14px 16px}
+.lb{color:#4f5965;font-size:11.5px;margin:8px 0 4px}
+.lb:first-child{margin-top:0}
+.ch{display:flex;flex-wrap:wrap;gap:4px}
+.ch i{font-style:normal;padding:4px 8px;border-radius:7px;background:#eef1f4;border:1px solid #aeb7c1}
+.ch i.on{background:#101418;color:#fff;border-color:#101418}
+.tot{background:#ffd84a;border-radius:10px;padding:10px 12px}
+.tot b{display:block;font:800 26px/1.05 Manrope,sans-serif;margin:2px 0}
+.cf{margin-top:8px;background:#101418;color:#fff;border-radius:9px;text-align:center;padding:9px 6px;font-weight:700}
+.brk{margin-top:8px;color:#4f5965;font-size:11.5px}
+.cap{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:14px;color:var(--sub)}
+.cap b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--sel);color:var(--selink);font:700 12px Manrope,sans-serif;margin-right:6px}
+.tag{position:relative}
+.tag::after{content:attr(data-t);position:absolute;top:-9px;right:-9px;width:20px;height:20px;border-radius:50%;background:#ffd84a;color:#101418;font:800 11px/20px Manrope,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff}
+@media(max-width:820px){#top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band" style="padding-bottom:clamp(28px,4vw,56px)">
+<div id="top">
+<div>
+<div class="kicker">心身堂鍼灸整骨院 読谷院・院内スタッフ用</div>
+<h1>会計入力システム<br>操作ガイド</h1>
+<p>院のiPadで入力画面を開き、このページを横に置いて、1つずつ操作しながら慣れていくためのガイドです。ボタンの名前は、画面に出るものと同じにしています。</p>
+<div class="go"><a class="p" href="#flow">1日の流れを見る</a><a href="#help">こんなときは</a><a href="#practice">練習メニュー</a></div>
+<div class="note"><b>今はテスト運用中です。</b>販売データは非表示のテスト用シートに入ります。実際の販売データの入力は、切り替えの連絡があるまで今まで通り続けてください。</div>
+</div>
+<div>
+<div class="pad" aria-label="会計の画面のイメージ">
+<div class="scr">
+<div class="hd">心身堂 会計入力 <span class="n">2026年12月14日（月）</span></div>
+<div class="tabs"><i>受付</i><i class="on tag" data-t="1">会計</i><i>本日の記録</i><i>顧客一覧</i><i>締め・販売データ反映</i></div>
+<div class="bd">
+<div class="tag" data-t="2">
+<div class="lb">担当（必須）</div>
+<div class="ch"><i>大貴</i><i class="on">屋良</i><i>桃宇</i><i>キンタ</i></div>
+<div class="lb">自己負担金</div>
+<div class="ch"><i class="n">¥500</i><i class="on n">¥800</i><i class="n">¥1,000</i><i>その他</i></div>
+<div class="lb">自由診療</div>
+<div class="ch"><i class="n">¥2,000</i><i class="on n">¥3,000</i><i class="n">¥4,000</i><i>その他</i></div>
+<div class="lb">支払い方法</div>
+<div class="ch"><i class="on">現金</i><i>クレジット</i><i>Wellness</i></div>
+</div>
+<div class="tag" data-t="3">
+<div class="tot">合計<b class="n">¥3,800</b>現金 ¥3,800</div>
+<div class="brk">自己負担金 ¥800<br>自由診療 ¥3,000</div>
+<div class="cf">会計を確定する</div>
+</div>
+</div>
+</div>
+</div>
+<div class="cap"><span><b>1</b>上のタブで画面を切り替える</span><span><b>2</b>左で選んで入れる</span><span><b>3</b>黄色い合計を確かめて確定</span></div>
+<div class="cap" style="margin-top:4px;font-size:13px">画面はイメージです（金額・担当は例）。</div>
+</div>
+</div>
+</header>
+
+<style>
+#nav{position:sticky;top:0;z-index:10;background:var(--bg);border-block:1px solid var(--line)}
+#nav .scroll{display:flex;gap:4px;max-width:1240px;margin:auto;padding:8px max(5vw,16px)}
+#nav a{flex:none;text-decoration:none;padding:8px 12px;border-radius:9px;font-size:15px;font-weight:500;min-height:44px;display:flex;align-items:center}
+#nav a:hover,#nav a.cur{background:var(--sel);color:var(--selink)}
+.scroll{overflow-x:auto;scrollbar-width:none}
+</style>
+<nav id="nav"><div class="scroll">
+<a href="#flow">1日の流れ</a><a href="#start">業務スタート前</a><a href="#uketsuke">受付</a><a href="#kaikei">会計</a><a href="#kiroku">本日の記録</a><a href="#shime">締め</a><a href="#help">こんなときは</a><a href="#practice">練習</a><a href="#trouble">困ったとき</a><a href="#solved">解決したこと</a>
+</div></nav>
+
+<style>
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin-top:8px;counter-reset:f}
+.flow a{display:block;text-decoration:none;padding:18px 16px 18px 0;border-top:6px solid var(--line);position:relative}
+.flow a::before{counter-increment:f;content:counter(f);position:absolute;top:-21px;left:0;width:36px;height:36px;border-radius:50%;background:var(--sel);color:var(--selink);display:grid;place-items:center;font:800 16px Manrope,sans-serif}
+.flow a:first-child,.flow a:last-child{border-top-color:var(--yel)}
+.flow .w{display:block;margin-top:12px;font-size:14px;color:var(--sub);font-weight:500}
+.flow b{display:block;font-size:20px;line-height:1.3;margin:2px 0 6px}
+.flow span{font-size:15px}
+.flow .t{display:inline-block;margin-top:8px}
+@media(max-width:860px){.flow{grid-template-columns:minmax(0,1fr)}.flow a{border-top:0;border-left:6px solid var(--line);padding:4px 0 22px 30px}.flow a:first-child,.flow a:last-child{border-left-color:var(--yel)}.flow a::before{left:-21px;top:0}.flow .w{margin-top:0}}
+.tip{list-style:none;padding:0;margin:20px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px 28px}
+.tip li{padding-top:10px;border-top:1px solid var(--line);font-size:15px}
+.tip b{display:block;font-size:16px}
+</style>
+<section class="band" id="flow">
+<div>
+<h2>1日の流れは5つ</h2>
+<p class="lead">朝に人数を登録し、来院ごとに受付と会計、終業時に締めて反映します。押すとその説明に移ります。</p>
+<div class="flow">
+<a href="#start"><span class="w">業務スタート前</span><b>人数と予約数を登録</b><span>受付タブのいちばん上で、出勤スタッフ数と本日予約数を登録する</span><br><span class="ub t">受付</span></a>
+<a href="#uketsuke"><span class="w">患者様が来たら</span><b>受付する</b><span>種類・患者様・来院区分・保険を選ぶ</span><br><span class="ub t">受付</span></a>
+<a href="#kaikei"><span class="w">施術が終わったら</span><b>会計する</b><span>「会計待ち」から選んで金額と支払い方法を入れる</span><br><span class="ub t">会計</span></a>
+<a href="#kiroku"><span class="w">いつでも</span><b>記録を確かめる</b><span>今日の受付・会計を見て、間違いはここから直す</span><br><span class="ub t">本日の記録</span></a>
+<a href="#shime"><span class="w">終業時</span><b>締めて反映する</b><span>上から順に確かめて「販売データへ反映する」</span><br><span class="ub t">締め・販売データ反映</span></a>
+</div>
+<ul class="tip">
+<li><b>入力画面</b><a href="https://shinshindo-okinawa.github.io/shinshindo-kaikei/">shinshindo-okinawa.github.io/shinshindo-kaikei</a>（院のiPadのホーム画面から開きます）</li>
+<li><b>毎朝いちばんに読み込み直す</b>新しい機能が入っていても、読み込み直すと使えるようになります。</li>
+<li><b>練習は決まりを守って</b>練習の記録が本物の記録に混ざらないよう、<a href="#practice">練習メニュー</a>の決まりで行います。</li>
+</ul>
+</div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+ol.st{list-style:none;padding:0;margin:0;counter-reset:s}
+ol.st>li{counter-increment:s;position:relative;padding:0 0 18px 48px}
+ol.st>li::before{content:counter(s);position:absolute;left:0;top:0;width:34px;height:34px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;font:800 15px Manrope,sans-serif}
+ol.st>li>b{display:block;font-size:17px}
+ul.pt{padding-left:1.2em;margin:0}
+ul.pt li{margin-bottom:8px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.alt .card{border-color:transparent}
+.mini{display:grid;gap:10px;font-size:15px}
+.mini .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.inp{display:inline-block;min-width:4.5em;border:1px solid var(--line);border-radius:9px;padding:4px 12px;background:var(--bg);font:700 18px Manrope,sans-serif}
+.done{background:var(--panel);border-radius:10px;padding:10px 12px}
+.alt .done{background:var(--bg)}
+</style>
+<section class="band alt" id="start">
+<div class="two">
+<div>
+<h2>業務スタート前に2つ登録</h2>
+<p class="lead">受付タブのいちばん上にある「業務スタート前の登録」で、出勤スタッフ数と本日予約数を登録します。</p>
+<ol class="st">
+<li><b>出勤スタッフ数を入れる</b>0.5きざみ。例：3、3.5</li>
+<li><b>本日予約数を入れる</b>予約がなければ 0</li>
+<li><b><span class="ub dark">登録する</span> を押す</b></li>
+</ol>
+<ul class="pt">
+<li>間違えたら <span class="ub">直す</span> で直せます。</li>
+<li>終業時に締めタブで最終確認します。人数や予約数が変わったら、そこで直してから反映します。</li>
+<li>「サーバーにつながらない」と出たら、iPadに一時保存されています。Wi-Fiが戻ったらもう一度 <span class="ub dark">登録する</span> を押してください。</li>
+</ul>
+</div>
+<div class="card mini" aria-label="業務スタート前の登録の画面イメージ">
+<b>業務スタート前の登録</b>
+<div class="row">出勤スタッフ数 <span class="inp">3.5</span> 人</div>
+<div class="row">本日予約数 <span class="inp">12</span> 件</div>
+<div class="row"><span class="ub dark">登録する</span></div>
+<div style="color:var(--sub);font-size:14px">登録すると、この1行になります</div>
+<div class="done">出勤スタッフ 3.5人・本日予約 12件 を登録済み <span class="ub">直す</span></div>
+<div style="color:var(--sub);font-size:13px">画面はイメージです（数は例）。</div>
+</div>
+</div>
+</section>
+
+<style>
+.kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:6px 0 8px}
+.kinds div{border-top:4px solid var(--ink);padding-top:10px}
+.kinds b{display:block;font-size:18px}
+.kinds small{display:block;margin-top:6px;font-size:14px;color:var(--sub)}
+.kinds .c{display:inline-block;margin-top:8px;font-size:14px;font-weight:700}
+@media(max-width:700px){.kinds{grid-template-columns:minmax(0,1fr)}}
+.kb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:8px 0}
+.kb div{background:var(--panel);border-radius:12px;padding:12px 14px;font-size:15px}
+.kb b{display:block;font-size:18px}
+@media(max-width:700px){.kb{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="uketsuke">
+<div>
+<h2>受付は5つを順に選ぶ</h2>
+<p class="lead">受付タブで、受付の種類・患者様・来院区分・保険の種類を選んで <span class="ub dark">受付する</span> を押します。受付した方は会計タブの「会計待ち」に並びます。</p>
+
+<h3>1. 受付の種類を選ぶ（画面のいちばん上）</h3>
+<div class="kinds">
+<div><span class="ub on">施術あり</span><b style="margin-top:8px">ふだんの来院</b>受付 → 施術 → 会計<span class="c">来院数に入る</span></div>
+<div><span class="ub">無料相談のみ</span><b style="margin-top:8px">施術をしない無料相談</b><span class="c">来院数に入れず、販売データの「無料相談」に数える</span></div>
+<div><span class="ub">購入のみ（物販・カード）</span><b style="margin-top:8px">物販やWellnessカードを買うだけの方</b><span class="c">来院数に入れず、売上に入る</span><small>名前・番号・担当がなくてもよい</small></div>
+</div>
+
+<div class="two" style="margin-top:8px">
+<div>
+<h3>2. 患者様を選ぶ</h3>
+<ul class="pt">
+<li>「登録済みの方を探す」に、患者番号・氏名・フリガナのどれかを入れて、出てきた候補を押します。</li>
+<li>「以前の患者様（台帳）」と出る方は、レセコンには登録があり、顧客管理データにはまだいない方です。選ぶと来院区分が自動で「再患」になります。</li>
+<li>見つからない方は「初めての方」として下に入力します。必須は <mark>氏名と性別</mark> です。患者番号・生年月日はあとからでも入れられます。</li>
+</ul>
+<h3>4. 保険の種類を選ぶ</h3>
+<p><span class="ub">健康保険</span> <span class="ub">自賠責</span> <span class="ub">労災</span> <span class="ub">自費診療</span> から選びます。保険証を忘れた方は「自費診療」にします（<a href="#help">こんなときは</a>）。</p>
+</div>
+<div>
+<h3>3. 来院区分を選ぶ</h3>
+<div class="kb"><div><b>新患</b>初めての方。「新患の来院理由」も選ぶ</div><div><b>再患</b>久しぶりの方。「再患の来院理由」も選ぶ</div><div><b>既存</b>通院中の方。同じ月の2回目以降も既存</div></div>
+<p><mark>その月の最初の来院</mark> で選んだ区分が、顧客管理データに残ります。同じ月の2回目以降は「既存」で受付します。</p>
+<h3>5. 受付する</h3>
+<ul class="pt">
+<li><span class="ub dark">受付する</span>：会計待ちに入ります。</li>
+<li><span class="ub">受付のあと、続けて会計する</span>：そのまま会計の画面に進みます。</li>
+<li>預り金（返金待ち）がある方を選ぶと、<mark>黄色い枠</mark>でお知らせが出ます。その日の会計で精算してください。</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<style>
+.eq{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:12px 0}
+.eq div{background:var(--bg);border-radius:12px;padding:10px 14px;font-size:14px;color:var(--sub)}
+.eq div b{display:block;font:800 24px/1.2 Manrope,sans-serif;color:var(--ink)}
+.eq i{font-style:normal;align-self:center;font:800 22px Manrope,sans-serif}
+.eq .r{background:var(--yel);color:#101418}
+.eq .r b{color:#101418}
+.sp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-radius:12px;overflow:hidden;margin:12px 0;font-size:15px}
+.sp div{padding:12px 14px;background:var(--sel);color:var(--selink)}
+.sp div+div{background:var(--yel);color:#101418}
+.sp b{display:block;font:800 22px Manrope,sans-serif}
+.cards4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
+@media(max-width:820px){.cards4{grid-template-columns:minmax(0,1fr)}}
+.cards4 .card h3{margin-top:0}
+</style>
+<section class="band alt" id="kaikei">
+<div>
+<h2>会計は「担当 → 金額 → 支払い方法」</h2>
+<p class="lead">会計タブの「会計待ち」から患者様を押し、担当・金額・支払い方法を入れて <span class="ub dark">会計を確定する</span> を押します。右側に合計と支払い方法ごとの内訳が出るので、確かめてから確定してください。</p>
+<div class="cards4">
+<div class="card">
+<h3>基本の入れ方</h3>
+<ol class="st">
+<li><b>担当（必須）を押す</b></li>
+<li><b>金額を入れる</b>自己負担金・自由診療・鍼灸・物販/テープ・Wellnessカード購入の欄があります。よく使う金額はボタン、ほかは <span class="ub">その他</span> で数字を入れます。</li>
+<li><b>支払い方法を押す</b><span class="ub">現金</span> <span class="ub">クレジット</span> <span class="ub">Wellness</span>（カード利用）</li>
+<li><b>チェック項目を押す</b>カード提案、口コミカード配布、次回予約など、あてはまるものだけ</li>
+<li><b>右側の合計を確かめて確定</b><span class="ub dark">会計を確定する</span></li>
+</ol>
+</div>
+<div class="card">
+<h3>心身堂商品券を使うとき</h3>
+<p>使えるのは <mark>自由診療・鍼灸・物販だけ</mark> です。自己負担金とWellnessカード購入には使えません。</p>
+<ol class="st">
+<li><b>金額を入れる</b></li>
+<li><b><span class="ub">＋ 心身堂商品券を使う</span> を押す</b></li>
+<li><b>① 商品券の額を入れる</b>全部商品券なら <span class="ub">全額</span></li>
+<li><b>② 残りの支払い方法を選ぶ</b></li>
+</ol>
+<p style="font-size:15px;color:var(--sub);margin:0">商品券の分は売上に入らず、本日の記録と締めに「商品券（売上に含めない）」として別に出ます。</p>
+</div>
+<div class="card">
+<h3>1つの金額を2つの支払い方法で払うとき</h3>
+<p>例：自由診療 ¥4,000 のうち ¥2,000 を Wellness、¥2,000 をクレジット</p>
+<div class="sp"><div>Wellness<b>¥2,000</b></div><div>クレジット<b>¥2,000</b></div></div>
+<ol class="st">
+<li><b>自由診療で ¥4,000 を押す</b></li>
+<li><b>1つ目の支払い方法（Wellness）を押す</b></li>
+<li><b><span class="ub">＋ 支払い方法を2つに分ける</span> を押す</b></li>
+<li><b>2つ目の支払い方法（クレジット）と、2つ目で払う金額（¥2,000）を押す</b></li>
+<li><b>欄の下の「Wellness ¥2,000 ＋ クレジット ¥2,000 ＝ ¥4,000」を確かめて確定</b></li>
+</ol>
+<p style="font-size:15px;color:var(--sub);margin:0">やめるときは <span class="ub">分けるのをやめる</span> を押します。</p>
+</div>
+<div class="card">
+<h3>前回の預り金がある方の会計</h3>
+<p>担当の下に「この方は預り金（返金待ち）があります」の欄が出ます。</p>
+<ol class="st">
+<li><b>今日の金額をいつも通り入れる</b></li>
+<li><b><span class="ub">この会計で精算する</span> を押す</b></li>
+<li><b>本来の保険と、前回分の本来の自己負担金を選ぶ</b>自賠責は最初から ¥0</li>
+<li><b>右側の「現金でお受け取り／現金でお返し」の金額をやり取りする</b></li>
+<li><b><span class="ub dark">会計を確定する</span></b></li>
+</ol>
+<div class="eq" aria-label="計算の例">
+<div>本日<b>¥800</b></div><i>＋</i><div>前回分の自己負担金<b>¥900</b></div><i>−</i><div>預り金<b>¥3,000</b></div><i>＝</i><div class="r">現金でお返し<b>¥1,300</b></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="kiroku">
+<div class="two">
+<div>
+<h2>本日の記録で確かめて直す</h2>
+<p class="lead">画面の日付の受付・会計が1行ずつ並びます。上には来院数・新患・売上などの合計が出ます。</p>
+<p>画面の上の日付を変えると、その日の記録が見られます。<mark>直し終わったら日付を今日に戻してください。</mark></p>
+</div>
+<div>
+<ul class="pt">
+<li><span class="ub">直す</span>：会計済みの行の「直す」を押すと会計の画面が開きます。直して <span class="ub dark">会計を確定する</span> で上書きされます。</li>
+<li><span class="ub">会計する</span>：まだ会計していない行は、ここから会計できます。</li>
+<li><span class="ub">受付を取り消す</span>：間違えて受付した方は、会計の画面のこのボタンで消せます。会計済みの記録は「直す」→ <span class="ub">この記録を消す</span> で消せます。どちらも、もう一度押して確定します。</li>
+<li><b>新患の患者番号</b>：番号がまだの新患の方は、行の番号欄に入れて登録します。</li>
+<li><b>預り金の返金の行</b>：「預り金の返金」と表示されます。間違えたときは <span class="ub">返金を取り消す</span> で返金待ちに戻せます。</li>
+</ul>
+</div>
+</div>
+</section>
+
+<style>
+.chk{list-style:none;padding:0;margin:0;display:grid;gap:0}
+.chk li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 14px;padding:14px 0;border-top:1px solid var(--line)}
+.chk li::before{content:"";width:26px;height:26px;border:2.5px solid var(--ink);border-radius:7px;margin-top:2px;grid-row:span 2}
+.chk li.fin::before{background:var(--yel);border-color:#101418}
+.chk b{font-size:17px}
+.chk span{grid-column:2;font-size:15.5px}
+.adm{margin-top:18px;font-size:15px;color:var(--sub)}
+</style>
+<section class="band alt" id="shime">
+<div class="two">
+<div>
+<h2>締めは上から順に確かめて反映</h2>
+<p class="lead">終業時に「締め・販売データ反映」タブを開き、上から順に確かめて、最後に <span class="ub dark">販売データへ反映する</span> を押します。</p>
+<div class="card" style="font-size:15px">
+<b>預り金の確認</b><br>
+押すと開きます。ふだんは閉じていて、件数だけ出ます。預り金のある方が今日来院していると<mark>自動で開き</mark>、その方がいちばん上に出ます。15日（目安）を過ぎたものは<b style="color:var(--red)">赤い枠</b>になります。
+</div>
+<p class="adm">「月別シートとの照合」「月別シートへの書き込み」は管理者用です。ふだんは触らなくて大丈夫です。</p>
+</div>
+<ol class="chk">
+<li><b>会計前の方が残っていないか</b><span>残っていると反映できません。会計するか、受付を取り消してください。</span></li>
+<li><b>預り金の確認</b><span>返金や確定が必要な方がいないか見ます（左の説明）。</span></li>
+<li><b>生年月日・性別の入力</b><span>今月来院された方で、まだ入っていない方が出ます。わかる分を入れて <span class="ub">保存</span>。</span></li>
+<li><b>患者番号・生年月日がまだの新患</b><span>案内が出たら、わかる分を入れます。入れずに反映するときは反映をもう一度押します。</span></li>
+<li><b>業務スタート時に登録した2項目（最終確認）</b><span>朝の出勤スタッフ数・本日予約数が入っています。変わっていたら直します（赤い字で「変更があります」と出ます）。</span></li>
+<li><b>終業時に入力する2項目</b><span>銀行入金（数えた現金）とチラシ配布数を入れます。</span></li>
+<li class="fin"><b>合計と過不足を確かめて反映</b><span><span class="ub dark">販売データへ反映する</span></span></li>
+</ol>
+</div>
+</section>
+
+<style>
+#q{width:100%;max-width:520px;font:16px "Noto Sans JP",sans-serif;padding:12px 16px;min-height:48px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);margin-bottom:8px}
+#q:focus-visible,.go a:focus-visible,#nav a:focus-visible,button:focus-visible{outline:3px solid #3d7bd9;outline-offset:2px}
+.fil{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}
+.fil button,.pr button{font:inherit;font-size:15px;min-height:44px;padding:6px 14px;border-radius:10px;border:1px solid var(--line);background:var(--btn);color:var(--ink);cursor:pointer}
+.fil button.on{background:var(--sel);color:var(--selink);border-color:var(--sel)}
+#hl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px}
+#hl article{border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+#hl h4{margin:0 0 8px;font-size:17px;line-height:1.4}
+#hl p{margin:0;font-size:15.5px}
+#hl small{display:inline-block;margin-bottom:6px;font-size:13px;color:var(--sub)}
+#none{color:var(--sub)}
+</style>
+<section class="band" id="help">
+<div>
+<h2>こんなときは</h2>
+<p class="lead">よくある場面ごとの操作です。言葉で探すか、種類で絞り込んでください。</p>
+<label for="q" style="display:block;font-size:14px;color:var(--sub);margin-bottom:4px">場面を探す（例：保険証、商品券、Wi-Fi）</label>
+<input id="q" type="search" autocomplete="off">
+<div class="fil" id="fil"><button class="on" data-k="">すべて</button><button data-k="預り金">預り金</button><button data-k="支払い">支払い</button><button data-k="受付">受付</button><button data-k="直す">直す・取り消す</button></div>
+<div id="hl"></div>
+<p id="none" hidden>当てはまる場面がありません。言葉を変えて探すか、管理者に聞いてください。</p>
+</div>
+</section>
+
+<style>
+.rules{list-style:none;padding:0;margin:0;counter-reset:r}
+.rules li{counter-increment:r;padding:10px 0 10px 46px;position:relative;border-top:1px solid var(--line)}
+.rules li::before{content:counter(r);position:absolute;left:0;top:10px;width:32px;height:32px;border-radius:8px;background:var(--sel);color:var(--selink);display:grid;place-items:center;font:800 15px Manrope,sans-serif}
+.prog{display:flex;align-items:baseline;gap:12px;margin:6px 0 10px}
+.prog b{font:800 44px/1 Manrope,sans-serif}
+.bar{height:12px;border-radius:6px;background:var(--bg);overflow:hidden;margin-bottom:14px}
+.bar i{display:block;height:100%;width:0;background:var(--yel);transition:width .3s}
+#pl{list-style:none;padding:0;margin:0}
+#pl label{display:flex;gap:14px;align-items:flex-start;padding:12px 4px;border-top:1px solid var(--line);cursor:pointer;min-height:44px}
+#pl input{width:24px;height:24px;margin:2px 0 0;accent-color:#101418;flex:none}
+#pl input:checked+span{color:var(--sub);text-decoration:line-through}
+.pr{display:flex;gap:8px;margin-top:12px}
+</style>
+<section class="band alt" id="practice">
+<div class="two">
+<div>
+<h2>練習メニュー</h2>
+<p class="lead">練習の記録が本物の記録に混ざると、来院数や顧客管理データがずれます。次の決まりを守って練習してください。</p>
+<ol class="rules">
+<li>画面の上の日付を <mark>休診日</mark> に変えてから練習する</li>
+<li>患者様は <b>実際の方を選ばない</b>。「新患」で「練習 一郎」のような名前にし、<b>患者番号は入れない</b></li>
+<li>練習の日付では <b>「販売データへ反映する」を押さない</b></li>
+<li>終わったら、本日の記録の「直す」→ <span class="ub">この記録を消す</span>（会計前なら「会計する」→ <span class="ub">受付を取り消す</span>）で <b>練習の記録をすべて消す</b></li>
+<li>最後に <mark>日付を今日に戻す</mark></li>
+</ol>
+</div>
+<div class="card">
+<b style="font-size:18px">練習チェックリスト</b>
+<p style="font-size:15px;color:var(--sub);margin:4px 0 0">上から順に、このガイドを見ながら操作します。できたら印を付けます。印はこの端末だけに残ります。</p>
+<div class="prog"><b class="n" id="pn">0</b><span>/ <span id="pt" class="n">11</span> できた</span></div>
+<div class="bar"><i id="pb"></i></div>
+<ul id="pl"></ul>
+<div class="pr"><button id="pc" type="button">印をすべて外す</button></div>
+</div>
+</div>
+</section>
+
+<style>
+.tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px 36px}
+.tr div{border-top:4px solid var(--ink);padding-top:12px;font-size:15.5px}
+.tr div.w{border-top-color:var(--red)}
+.tr b{display:block;font-size:17px;margin-bottom:4px}
+</style>
+<section class="band" id="trouble">
+<div>
+<h2>気をつけること・困ったとき</h2>
+<p class="lead">迷ったら手を止めて、管理者に伝えてください。</p>
+<div class="tr">
+<div class="w"><b>患者様の情報を外に出さない</b>画面の写真をLINEなどで送らないでください。伝えるときは、名前や番号が写らないようにします。</div>
+<div class="w"><b>管理者用の機能は押さない</b>締めタブの「月別シートとの照合」「月別シートへの書き込み」は押さないでください。iPadの登録や設定も管理者が行います。</div>
+<div><b>赤い文字が出たら</b>書いてあるとおりに直します。直し方がわからないときは、赤い文字をそのまま管理者に伝えてください。</div>
+<div><b>画面が動かない・開かない</b>画面を読み込み直します。それでもだめなら紙の「予備来院表」に書いて、あとで日付を合わせて入力します。</div>
+<div><b>テスト運用中の販売データ</b>切り替えの連絡があるまで、実際の販売データの入力は今まで通り続けます。</div>
+<div><b>気づいたことは管理者へ</b>使いにくいところや、このガイドと画面が違うところを見つけたら、管理者に伝えてください。</div>
+</div>
+</div>
+</section>
+
+<style>
+.ba{display:grid;gap:0}
+.ba div{display:grid;grid-template-columns:minmax(0,1fr) 36px minmax(0,1.15fr);gap:12px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.ba .h{border-top:0;padding-bottom:4px;font-size:14px;color:var(--sub);font-weight:700}
+.ba s{text-decoration:none;color:var(--sub);font-size:15.5px}
+.ba i{font-style:normal;font:800 20px Manrope,sans-serif;text-align:center;color:var(--sub)}
+.ba b{font-weight:500}
+@media(max-width:640px){.ba div{grid-template-columns:minmax(0,1fr)}.ba i{display:none}.ba .h{display:none}.ba s::before{content:"これまで：";font-weight:700}}
+footer{padding:28px max(5vw,16px) 40px;font-size:14px;color:var(--sub);border-top:1px solid var(--line)}
+footer div{max-width:1240px;margin:auto}
+</style>
+<section class="band alt" id="solved">
+<div>
+<h2>このシステムで解決したこと</h2>
+<p class="lead">受付と会計で入れた内容が、そのまま販売データと顧客管理データにつながるので、打ち直しと計算の手間がなくなります。</p>
+<div class="ba" id="ba"><div class="h"><span>これまでの困りごと</span><span></span><span>今のやり方</span></div></div>
+</div>
+</section>
+
+<footer><div>会計入力システム 操作ガイド（院内スタッフ用）・2026年12月14日時点の画面にもとづく内容です。</div></footer>
+
+<script>
+{
+const help=[
+{k:"預り金",t:"保険証を忘れた（預り金をいただく）",d:"受付で保険の種類を「自費診療」→ 会計で自由診療に預かる額を入れ、「保険証忘れ（預り金）」を押して確定"},
+{k:"預り金",t:"保険証を持ってきた（返金する）",d:"その日の会計で「この会計で精算する」→ 本来の保険・前回分の自己負担金を選ぶ → 差額をやり取り。来院がない場合は締めタブの「預り金の確認」から返金"},
+{k:"預り金",t:"自賠責で、保険会社の確認がとれるまで一時的にお預かりする",d:"受付で「自賠責」→ 会計で自由診療に預かる額を入れ、「自賠責の確認待ち（預り金）」を押して確定"},
+{k:"預り金",t:"自賠責の確認がとれた（全額お返し）",d:"次の会計で「この会計で精算する」（前回分は ¥0 のまま）。来院がない場合は締めタブから返金"},
+{k:"預り金",t:"保険証を持ってこなかった／返金しないことになった",d:"締めタブの「預り金の確認」で「返金なし（自費で確定）」（自賠責は「返金なし（このまま確定）」）"},
+{k:"支払い",t:"自由診療を Wellness とクレジットで半分ずつ払う",d:"会計で「＋ 支払い方法を2つに分ける」"},
+{k:"支払い",t:"商品券を一部だけ使う",d:"会計で「＋ 心身堂商品券を使う」→ 商品券の額 → 残りの支払い方法"},
+{k:"受付",t:"物販だけ・Wellnessカードを買うだけの方",d:"受付の種類を「購入のみ（物販・カード）」→「購入の会計へ進む」。名前がわからなくても入れられる"},
+{k:"受付",t:"新患の患者番号がまだ決まっていない",d:"番号なしで受付・会計してよい。決まったら本日の記録の番号欄か、締めタブの案内欄で入れる"},
+{k:"受付",t:"前の日の分を入れ忘れた",d:"画面の上の日付をその日に変えて、受付・会計する。終わったら日付を今日に戻す"},
+{k:"直す",t:"会計の金額や支払い方法を間違えた",d:"本日の記録の「直す」→ 直して「会計を確定する」"},
+{k:"直す",t:"間違えて受付した",d:"会計の画面の「受付を取り消す」。会計済みなら「直す」→「この記録を消す」"},
+{k:"直す",t:"預り金の返金を間違えて記録した",d:"本日の記録の「預り金の返金」の行で「返金を取り消す」→ 返金待ちに戻る"},
+{k:"受付",t:"Wi-Fiが切れた",d:"入力はiPadに一時保存され、つながると自動で送られます。長く切れるときは紙の「予備来院表」に書き、戻ったら日付を合わせて入力"}
+];
+const esc=s=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hl=document.getElementById('hl'),q=document.getElementById('q'),none=document.getElementById('none');
+let kind="";
+const drawHelp=()=>{
+  const w=q.value.trim();
+  const list=help.filter(h=>(!kind||h.k===kind)&&(!w||(h.t+h.d+h.k).includes(w)));
+  hl.innerHTML=list.map(h=>`<article><small>${esc(h.k==="直す"?"直す・取り消す":h.k)}</small><h4>${esc(h.t)}</h4><p>${esc(h.d)}</p></article>`).join('');
+  none.hidden=list.length>0;
+};
+q.addEventListener('input',drawHelp);
+document.getElementById('fil').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  kind=b.dataset.k;
+  for(const x of document.querySelectorAll('#fil button'))x.classList.toggle('on',x===b);
+  drawHelp();
+});
+drawHelp();
+
+const tasks=["業務スタート前の登録（出勤スタッフ数・本日予約数）","新患の受付 → 会計（自己負担金を現金で）","同じ練習の方をもう一度受付（検索して選ぶ・来院区分「既存」）","自由診療を Wellness とクレジットの2つに分けて会計","物販の一部を商品券で払う会計","「購入のみ」で名前なしの物販を会計","保険証忘れの預り金を受け取る → 別の日付で受付し、その会計で精算する","自賠責の確認待ちの預り金を受け取る → 締めタブの「預り金の確認」から返金する","本日の記録で会計を「直す」","締めタブで上から順に確認する（反映は押さない）","練習の記録をすべて消して、日付を今日に戻す"];
+const KEY="kaikeiGuidePractice1";
+let done=[];
+try{done=JSON.parse(localStorage.getItem(KEY)||"[]")||[]}catch(e){done=[]}
+const pl=document.getElementById('pl');
+pl.innerHTML=tasks.map((t,i)=>`<li><label for="pk${i}"><input type="checkbox" id="pk${i}" data-i="${i}"${done.includes(i)?" checked":""}><span>${esc(t)}</span></label></li>`).join('');
+const prog=()=>{
+  const n=done.length;
+  document.getElementById('pn').textContent=n;
+  document.getElementById('pt').textContent=tasks.length;
+  document.getElementById('pb').style.width=(n/tasks.length*100)+"%";
+  try{localStorage.setItem(KEY,JSON.stringify(done))}catch(e){}
+};
+pl.addEventListener('change',e=>{
+  const i=+e.target.dataset.i;
+  done=e.target.checked?[...new Set([...done,i])]:done.filter(x=>x!==i);
+  prog();
+});
+document.getElementById('pc').addEventListener('click',()=>{
+  done=[];for(const c of pl.querySelectorAll('input'))c.checked=false;prog();
+});
+prog();
+
+const ba=[["紙の来院表を見て、販売データに打ち直していた","受付・会計で入れた内容が、締めのときに販売データへ入る"],["商品券を一部だけ使う会計の入れ方が分かりにくかった","金額 → 商品券の額 → 残りの支払い方法、の順で入れる。商品券は売上と分けて表示"],["1つの会計を2つの支払い方法で払う会計が入れられなかった","「＋ 支払い方法を2つに分ける」で入れられる"],["保険証忘れ・自賠責の確認待ちの預り金を覚えておくのが大変だった","預り金の印を付けると返金待ちの一覧に残り、次の来院の会計で精算できる"],["物販やWellnessカードだけを買う方の入れ方がなかった","受付の「購入のみ」で入れる。来院数には入らず、売上には入る"],["新患の患者番号が会計のあとに決まる","番号は「本日の記録」や「締め」タブからあとで入れられる"],["出勤スタッフ数・予約数を終業時に思い出して入れていた","朝に登録し、終業時に確認して直す"],["月別シートへのCSV貼り付けとマスタの更新に手間がかかっていた","本番に切り替えたあとは、締めのときに自動で入る（今はテスト中）"]];
+document.getElementById('ba').insertAdjacentHTML('beforeend',ba.map(([a,b])=>`<div><s>${esc(a)}</s><i>→</i><b>${esc(b)}</b></div>`).join(''));
+
+const links=[...document.querySelectorAll('#nav a')];
+const secs=links.map(a=>document.querySelector(a.getAttribute('href')));
+const io=new IntersectionObserver(es=>{
+  for(const e of es)if(e.isIntersecting){const i=secs.indexOf(e.target);links.forEach((a,j)=>a.classList.toggle('cur',j===i));const a=links[i];if(a){const sc=a.parentElement;sc.scrollTo({left:Math.max(0,a.offsetLeft-sc.clientWidth/3)})}}
+},{rootMargin:"-40% 0px -55% 0px"});
+for(const s of secs)if(s)io.observe(s);
+}
+</script>
+</body>
+</html>
