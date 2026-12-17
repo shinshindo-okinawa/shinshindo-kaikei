@@ -860,11 +860,12 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   };
   const pastTodo = () => pastDays.filter((x) => x.before > 0 || x.done > 0 && !x.closed);
   const pastWhy = (x) => [x.before ? "会計前 ".concat(x.before, "件") : "", x.done && !x.closed ? "締めの反映がまだ" : "", x.noPid ? "患者番号まだの新患 ".concat(x.noPid, "人") : ""].filter(Boolean).join("・");
+  const PAST_FROM = "2026-12-01";
   async function loadPast() {
     try {
       const r = await call("dayStatus", {});
       if (r.ok) {
-        pastDays = r.days || [];
+        pastDays = (r.days || []).filter((x) => x.date >= PAST_FROM);
         drawBanner();
         if (curView === "close") drawPast();
       }
