@@ -87,6 +87,14 @@ a.btnlink:focus-visible{outline:3px solid #3d7bd9;outline-offset:2px}
 
 .badge{display:inline-block;background:var(--yel);color:#101418;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;min-height:0;border:0}
 .badge.bad{background:var(--red);color:#fff}
+.badge.saving{background:var(--panel);color:var(--sub);border:1px solid var(--line)}
+#banner{display:grid;gap:8px;padding:8px max(4vw,16px) 0}
+.bn{display:flex;gap:12px;align-items:center;justify-content:space-between;border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.5}
+.bn button{flex:none;font-weight:700}
+.bn.bad{background:#fdecea;color:#7a1d0f;border:2px solid var(--red)}
+.bn.warnbn{background:#fff6d6;color:#4d3b00;border:2px solid #e0b800}
+.bn.bad button{background:var(--red);color:#fff;border-color:var(--red)}
+@media(max-width:600px){.bn{flex-direction:column;align-items:stretch}}
 .mode{font-size:13px;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
 .mode.live{color:var(--red);border-color:var(--red);font-weight:700}
 #status{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -161,6 +169,7 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
 </div>
 <div id="app">
 <header><h1>心身堂鍼灸整骨院　会計入力</h1><input type="date" id="date" aria-label="入力する日付"><div id="status"></div><button id="reload">最新にする</button><a class="btnlink" id="guideLink" href="guide.html" target="_blank" rel="noopener">操作ガイド</a><span class="note" id="loadMsg"></span></header>
+<div id="banner" hidden></div>
 <nav id="tabs">
   <button class="on" data-v="uke">受付</button>
   <button data-v="kai" id="tabKai">会計</button>
@@ -606,7 +615,13 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   let selId = null, k = null;
   let goNext = false;
   async function call(action, data) {
-    const res = await fetch(cfg.url, { method: "POST", body: JSON.stringify({ key: cfg.key, action, data }) });
+    const ac = typeof AbortController === "function" ? new AbortController() : null, tm = ac ? setTimeout(() => ac.abort(), 6e4) : 0;
+    let res;
+    try {
+      res = await fetch(cfg.url, { method: "POST", body: JSON.stringify({ key: cfg.key, action, data }), signal: ac ? ac.signal : void 0 });
+    } finally {
+      clearTimeout(tm);
+    }
     if (!res.ok) throw new Error("net");
     return res.json();
   }
@@ -654,13 +669,22 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     else rows.push(v);
     rows.sort((a, b) => (a.time || "") < (b.time || "") ? -1 : 1);
   }
-  let flushing = false;
+  let flushing = false, inflight = "";
+  let notices = ls.get("ssd-notices", []);
+  const addNotice = (t) => {
+    notices.push({ id: uid("n"), t, at: hm() });
+    ls.set("ssd-notices", notices);
+    drawBanner();
+  };
+  const errText = (res) => res.conflict ? "患者番号 ".concat(res.conflict.pid, " は").concat(res.conflict.src || "マスタ", "では「").concat(res.conflict.name, " 様」です。番号か氏名を直してください") : res.error || "登録できませんでした";
   async function flush() {
     if (flushing || !queue.length) return;
     flushing = true;
+    drawStatus();
     try {
       while (queue.length) {
         const q = queue[0];
+        inflight = q.qid;
         let res;
         try {
           res = await call(q.action, q.data);
@@ -669,69 +693,59 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
           break;
         }
         setOnline(true);
-        queue.shift();
+        queue = queue.filter((x) => x.qid !== q.qid);
+        inflight = "";
         if (!res.ok) {
-          failed.push({ ...q, error: res.conflict ? "患者番号 ".concat(res.conflict.pid, " は").concat(res.conflict.src || "マスタ", "では「").concat(res.conflict.name, " 様」です") : res.error || "登録できませんでした" });
+          failed.push({ ...q, error: errText(res), at: hm() });
+          if (q.action === "saveVisit") {
+            const r = rows.find((x) => x.id === q.data.visit.id);
+            if (r) {
+              delete r._pending;
+              r._failed = true;
+            }
+          }
         } else if (q.action === "saveVisit") {
           upsertCustomer(res.customer, q.data.visit.cid);
-          const r = rows.find((x) => x.id === res.visit.id);
-          if (r) {
-            Object.assign(r, res.visit);
+          const vid = res.visit.id, more = queue.some((x) => x.action === "saveVisit" && x.data.visit.id === vid), r = rows.find((x) => x.id === vid);
+          if (r && !more) {
+            Object.assign(r, res.visit, { _saved: true });
             delete r._pending;
+            delete r._failed;
           }
+          (res.settled || []).forEach((x) => upsertRow({ ...x.visit, _saved: true }));
+          if (res.azErrors && res.azErrors.length) addNotice("".concat(res.visit.name, " 様の会計で、預り金を精算できなかったものがあります（").concat(res.azErrors.map((x) => x.error).join("、"), "）。「締め」タブの「預り金の確認」で確かめてください。"));
+          if (res.settled && res.settled.length || res.azErrors && res.azErrors.length || res.visit.azukari || q.azWas) azLoad(true);
         }
         saveQ();
       }
     } finally {
       flushing = false;
+      inflight = "";
       cacheDay();
       drawAll();
     }
   }
-  setInterval(flush, 3e4);
+  setInterval(flush, 15e3);
   addEventListener("online", flush);
   async function sendVisit(v, onOk, warn) {
-    const before = rows.find((x) => x.id === v.id);
-    const backup = before ? JSON.parse(JSON.stringify(before)) : null;
-    const revert = () => {
-      if (backup) upsertRow(backup);
-      else rows = rows.filter((x) => x.id !== v.id);
-    };
-    upsertRow({ ...v, _pending: true });
-    drawAll();
-    try {
-      const res = await call("saveVisit", { visit: v });
-      setOnline(true);
-      if (res.conflict) {
-        revert();
-        drawAll();
-        warn("患者番号 ".concat(esc(res.conflict.pid), " は").concat(esc(res.conflict.src || "マスタ"), "では「").concat(esc(res.conflict.name), " 様」です。番号か氏名を確認してください。"));
+    if (v.pid && v.name && v.name !== NONAME) {
+      const c = byPid.get(normPid(v.pid));
+      if (c && (c.src === "M" || c.src === "L") && c.name && normName(c.name) !== normName(v.name)) {
+        warn("患者番号 ".concat(esc(v.pid), " は").concat(c.src === "L" ? "台帳" : "マスタ", "では「").concat(esc(c.name), " 様」です。番号か氏名を確認してください。"));
         return false;
       }
-      if (!res.ok) {
-        revert();
-        drawAll();
-        warn("保存できませんでした：" + esc(res.error));
-        return false;
-      }
-      upsertCustomer(res.customer, v.cid);
-      upsertRow({ ...res.visit, _saved: true });
-      (res.settled || []).forEach((x) => upsertRow({ ...x.visit, _saved: true }));
-      cacheDay();
-      onOk(res.visit, false, res);
-      if (res.settled && res.settled.length || res.azErrors && res.azErrors.length || res.visit.azukari || backup && backup.azukari) azLoad(true);
-      return true;
-    } catch (e) {
-      setOnline(false);
-      queue = queue.filter((q) => !(q.action === "saveVisit" && q.data.visit.id === v.id));
-      queue.push({ qid: uid("q"), action: "saveVisit", data: { visit: v } });
-      saveQ();
-      cacheDay();
-      onOk(v, true);
-      return true;
-    } finally {
-      drawAll();
     }
+    const before = rows.find((x) => x.id === v.id);
+    upsertRow({ ...v, _pending: true });
+    queue = queue.filter((q) => !(q.action === "saveVisit" && q.data.visit.id === v.id && q.qid !== inflight));
+    queue.push({ qid: uid("q"), action: "saveVisit", data: { visit: v }, azWas: !!(before && before.azukari) });
+    failed = failed.filter((q) => !(q.data && q.data.visit && q.data.visit.id === v.id));
+    saveQ();
+    cacheDay();
+    onOk(v, !online);
+    drawAll();
+    flush();
+    return true;
   }
   async function load(force) {
     var _a, _b;
@@ -817,11 +831,42 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   };
   function drawStatus() {
     const n = queue.length, w = rows.filter((r) => r.status === "受付").length;
-    $("status").innerHTML = (online ? "" : '<span class="warn">オフライン</span>') + (n ? '<span class="badge">未送信 '.concat(n, "件</span>") : "") + (failed.length ? '<button id="showFailed" class="badge bad">送信エラー '.concat(failed.length, "件</button>") : "") + '<span class="mode '.concat(mode === "本番" ? "live" : "", '">反映先：').concat(mode === "本番" ? "販売データ（本番）" : "テスト用シート（管理者確認・非表示）", "</span>");
+    $("status").innerHTML = (online ? "" : '<span class="warn">オフライン</span>') + (n ? '<span class="badge '.concat(online ? "saving" : "", '">').concat(online ? "保存中" : "未送信", " ").concat(n, "件</span>") : "") + (failed.length ? '<button id="showFailed" class="badge bad">送信エラー '.concat(failed.length, "件</button>") : "") + '<span class="mode '.concat(mode === "本番" ? "live" : "", '">反映先：').concat(mode === "本番" ? "販売データ（本番）" : "テスト用シート（管理者確認・非表示）", "</span>");
     $("tabKai").textContent = w ? "会計（待ち ".concat(w, "人）") : "会計";
+    drawBanner();
   }
   $("status").onclick = (e) => {
-    if (e.target.id === "showFailed") show("list");
+    if (e.target.id === "showFailed") goFailed();
+  };
+  const goFailed = () => {
+    show("list");
+    setTimeout(() => {
+      const el = $("failedBox");
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: "start" });
+    }, 50);
+  };
+  function drawBanner() {
+    const el = $("banner");
+    if (!el) return;
+    const h = [];
+    if (failed.length) h.push('<div class="bn bad" role="alert"><div><b>送信できなかった記録が '.concat(failed.length, " 件あります</b>").concat(failed.slice(0, 3).map((q) => "<br>・".concat(esc(q.data && q.data.visit ? dispName(q.data.visit.name) : "記録"), "：").concat(esc(q.error))).join("")).concat(failed.length > 3 ? "<br>ほか " + (failed.length - 3) + " 件" : "", '<br>「確認する」から直して送り直すか、取り消してください。</div><button type="button" data-bn="failed">確認する</button></div>'));
+    if (!online && queue.length) h.push('<div class="bn warnbn" role="status"><div><b>サーバーにつながっていません</b><br>'.concat(queue.length, ' 件をこのiPadに保存しています。つながると自動で送ります（画面を閉じても消えません）。</div><button type="button" data-bn="retry">今すぐ送る</button></div>'));
+    notices.forEach((x) => h.push('<div class="bn warnbn" role="status"><div><b>お知らせ（'.concat(esc(x.at), "）</b><br>").concat(esc(x.t), '</div><button type="button" data-bn="close" data-id="').concat(esc(x.id), '">閉じる</button></div>')));
+    el.innerHTML = h.join("");
+    el.hidden = !h.length;
+  }
+  $("banner").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.bn === "failed") goFailed();
+    else if (b.dataset.bn === "retry") {
+      online = true;
+      flush();
+    } else if (b.dataset.bn === "close") {
+      notices = notices.filter((x) => x.id !== b.dataset.id);
+      ls.set("ssd-notices", notices);
+      drawBanner();
+    }
   };
   $("date").value = date;
   $("date").onchange = (e) => {
@@ -1529,6 +1574,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("k-save").disabled = true;
     const ok = await sendVisit(v, (sv, queued, res) => {
       m.textContent = queued ? "".concat(dispName(v.name), "の会計を端末に一時保存しました（つながったら自動で送ります）") : "".concat(dispName(v.name), "の").concat(S ? "相談" : "会計", "を確定しました");
+      if (azs.length && !S && !B) m.textContent += "（預り金の精算も一緒に保存します）";
       if (res && res.settled && res.settled.length) m.textContent += "。預り金 ".concat(res.settled.length, "件を精算しました（お返し ").concat(yen(res.settled.reduce((a, x) => a + x.refund, 0)), "）");
       if (res && res.azErrors && res.azErrors.length) m.innerHTML = esc(m.textContent) + '<br><span class="warn">預り金を精算できなかったものがあります：'.concat(res.azErrors.map((x) => esc(x.error)).join("、"), "。「締め」タブの一覧で確認してください。</span>");
       selId = null;
@@ -1605,13 +1651,13 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const done = rows.filter((r) => r.status !== "受付"), vis = done.filter((r) => !isS(r) && !isB(r) && !isH(r)), cd = calcDay(rows, {});
     const w = rows.length - done.length;
     $("listKpi").innerHTML = '<div class="hl">来院数（会計済）<b>'.concat(vis.length, "</b></div><div>会計待ち<b>").concat(w, "</b></div><div>売上（現金＋クレジット）<b>").concat(yen(cd.C + cd.K), "</b></div><div>Wellnessカード利用<b>").concat(yen(cd.Q), "</b></div><div>商品券（売上に含めない）<b>").concat(yen(cd.ken), "</b></div><div>無料相談のみ<b>").concat(done.filter(isS).length, "</b></div><div>購入のみ<b>").concat(done.filter(isB).length, "</b></div>").concat(cd.hkN ? "<div>預り金の返金<b>−".concat(yen(cd.hk), "</b></div>") : "") + STAFF.map((s) => "<div>".concat(s, "<b>").concat(vis.filter((r) => r.staff === s).length, '<small style="font-size:14px"> 人</small></b></div>')).join("");
-    $("failedBox").innerHTML = failed.length ? '<div class="dupbox"><h3>送信できなかった記録</h3>'.concat(failed.map((q, i) => '<div class="dupg"><span>'.concat(esc(q.data.visit ? q.data.visit.name + " 様（" + (q.data.visit.time || "") + "）" : q.action), '</span><span class="warn" style="font-size:14px">').concat(esc(q.error), '</span><button data-fix="').concat(i, '">直して送り直す</button><button data-drop="').concat(i, '">取り消す</button></div>')).join(""), "</div>") : "";
+    $("failedBox").innerHTML = failed.length ? '<div class="dupbox"><h3>送信できなかった記録（内容を直して送り直すか、取り消してください）</h3>'.concat(failed.map((q, i) => '<div class="dupg"><span>'.concat(esc(q.data.visit ? q.data.visit.name + " 様（" + (q.data.visit.time || "") + "）" : q.action), '</span><span class="warn" style="font-size:14px">').concat(esc(q.error), '</span><button data-fix="').concat(i, '">直して送り直す</button><button data-drop="').concat(i, '">取り消す</button></div>')).join(""), "</div>") : "";
     $("listBody").innerHTML = rows.map((r) => {
       const pays = [...new Set(AMT.flatMap((key) => payParts(r, key).map(([q]) => q)).concat(kenSum(r) ? ["商品券"] : []))].join("・");
       const kn = kenSum(r);
       const ck = Object.keys(r.chk || {}).filter((key) => r.chk[key]).map((key) => CL[key]).join("、");
       const kb = isH(r) ? "預り金の返金（".concat(r.hoken === "自賠責" ? "自賠責" : "本来は" + r.hoken, "）") : isS(r) ? "無料相談のみ".concat(r.after ? "（" + r.after + "）" : "") : isB(r) ? "購入のみ" : (r.azukari ? "".concat(r.azReason || "保険証忘れ", "の預り金").concat(r.azState ? "・" + r.azState + "（" + fmtMD(r.azDate) + "）" : "・返金待ち", "／") : "") + r.kubun + (r.newR ? "（".concat(r.newR, "）") : "") + (r.reR ? "（".concat(r.reR, "）") : "") + (r.hoken && r.hoken !== "健康保険" ? "・".concat(r.hoken) : "");
-      return '<tr><td class="num">'.concat(esc(r.time), "</td><td>").concat(r.status === "受付" ? '<span class="badge">会計待ち</span>' : "会計済").concat(r._pending ? ' <span class="badge">未送信</span>' : "", '</td><td class="num">').concat(r.pid ? esc(r.pid) : isS(r) || isB(r) || isH(r) ? "—" : '<span class="pidin"><input type="text" inputmode="numeric" autocomplete="off" data-pidfor="'.concat(esc(r.id), '" placeholder="番号を入力"><button type="button" data-setpid="').concat(esc(r.id), '">登録</button></span>'), "</td><td>").concat(esc(r.name), "</td><td>").concat(esc(r.staff || "—"), "</td><td>").concat(esc(kb), '</td><td class="r num">').concat(r.status === "受付" || isS(r) ? "—" : yen(sum(r)) + (kn ? '<br><small class="note">うち商品券 '.concat(yen(kn), "</small>") : ""), "</td><td>").concat(esc(pays), '</td><td style="white-space:normal;min-width:180px;font-size:13px">').concat(esc(ck), "</td><td>").concat(isH(r) ? '<button data-hdel="'.concat(esc(r.id), '">').concat(hdelArm === r.id ? "本当に取り消す" : "返金を取り消す", "</button>") : '<button data-e="'.concat(esc(r.id), '">').concat(r.status === "受付" ? "会計する" : "直す", "</button>"), "</td></tr>");
+      return '<tr><td class="num">'.concat(esc(r.time), "</td><td>").concat(r.status === "受付" ? '<span class="badge">会計待ち</span>' : "会計済").concat(r._pending ? ' <span class="badge">'.concat(online ? "保存中" : "未送信", "</span>") : "").concat(r._failed ? ' <span class="badge bad">送信エラー</span>' : "", '</td><td class="num">').concat(r.pid ? esc(r.pid) : isS(r) || isB(r) || isH(r) ? "—" : '<span class="pidin"><input type="text" inputmode="numeric" autocomplete="off" data-pidfor="'.concat(esc(r.id), '" placeholder="番号を入力"><button type="button" data-setpid="').concat(esc(r.id), '">登録</button></span>'), "</td><td>").concat(esc(r.name), "</td><td>").concat(esc(r.staff || "—"), "</td><td>").concat(esc(kb), '</td><td class="r num">').concat(r.status === "受付" || isS(r) ? "—" : yen(sum(r)) + (kn ? '<br><small class="note">うち商品券 '.concat(yen(kn), "</small>") : ""), "</td><td>").concat(esc(pays), '</td><td style="white-space:normal;min-width:180px;font-size:13px">').concat(esc(ck), "</td><td>").concat(isH(r) ? '<button data-hdel="'.concat(esc(r.id), '">').concat(hdelArm === r.id ? "本当に取り消す" : "返金を取り消す", "</button>") : '<button data-e="'.concat(esc(r.id), '">').concat(r.status === "受付" ? "会計する" : "直す", "</button>"), "</td></tr>");
     }).join("") || '<tr><td colspan="10">まだ受付がありません</td></tr>';
   }
   $("v-list").addEventListener("click", (e) => {
@@ -1662,7 +1708,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     if (b.dataset.drop) {
       failed.splice(+b.dataset.drop, 1);
       saveQ();
-      drawList();
+      load();
     }
   });
   let editId = "";
@@ -1872,7 +1918,11 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   $("send").onclick = async () => {
     var _a, _b;
     const msg = (t) => $("closeMsg").innerHTML = t;
-    if (queue.length) return msg('<span class="warn">未送信の記録が'.concat(queue.length, "件あります。つながって送信が終わってから反映してください。</span>"));
+    if (failed.length) return msg('<span class="warn">送信できなかった記録が'.concat(failed.length, "件あります。画面上部の「確認する」から直してから反映してください。</span>"));
+    if (queue.length) {
+      flush();
+      return msg('<span class="warn">'.concat(online ? "保存中" : "未送信", "の記録が").concat(queue.length, "件あります。").concat(online ? "数秒待ってから、もう一度押してください。" : "つながって送信が終わってから反映してください。", "</span>"));
+    }
     if (rows.some((r) => r.status === "受付")) return msg('<span class="warn">会計が済んでいない方がいます（上の一覧）。</span>');
     const d = dayVals();
     const c = calcDay(rows, d);
