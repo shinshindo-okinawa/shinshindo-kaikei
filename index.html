@@ -96,7 +96,7 @@ input[type=date]{font-size:16px;padding:6px 10px;border:1px solid var(--line);bo
 .wait{display:grid;gap:8px}.wait button{text-align:start;display:grid;gap:2px;width:100%}.wait small{font-size:13px;opacity:.8}
 .khead{background:var(--panel);border-radius:12px;padding:12px 14px}.kname{font-size:22px;font-weight:700}
 button.opt::before{content:"";display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-radius:4px;margin-right:8px;vertical-align:-3px}
-button.opt.on::before{background:currentColor}
+button.opt.on::before{background:currentColor;box-shadow:inset 0 0 0 3px var(--sel)}
 @media(max-width:1000px){.kgrid{grid-template-columns:minmax(0,1fr)}}
 .amts2{display:grid;gap:10px}
 #u-kaikeiBox>h2:first-child,#u-soudanBox>h2:first-child,#k-amtBox>h2:first-child,#k-soudan>h2:first-child{margin-top:22px}
@@ -160,7 +160,7 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
  <div class="msg" id="s-msg" role="status"></div>
 </div>
 <div id="app">
-<header><h1>心身堂鍼灸整骨院　会計入力</h1><input type="date" id="date" aria-label="入力する日付"><div id="status"></div><button id="reload">最新にする</button><span class="note" id="loadMsg"></span></header>
+<header><h1>心身堂鍼灸整骨院　会計入力</h1><input type="date" id="date" aria-label="入力する日付"><div id="status"></div><button id="reload">最新にする</button><a class="btnlink" id="guideLink" href="guide.html" target="_blank" rel="noopener">操作ガイド</a><span class="note" id="loadMsg"></span></header>
 <nav id="tabs">
   <button class="on" data-v="uke">受付</button>
   <button data-v="kai" id="tabKai">会計</button>
@@ -192,13 +192,13 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
     <h2>来院区分</h2>
     <label class="fld">来院</label>
     <div class="row chips" id="kubun"></div>
-    <div class="sub" id="newBox" hidden><p>新患の来院理由</p><div class="row chips" id="newR"></div>
+    <div class="sub" id="newBox" hidden><p>新患の来院理由（あてはまるものをすべて選ぶ）</p><div class="row chips" id="newR"></div>
      <div class="checks" style="margin-top:8px"><button type="button" id="web">WEB予約での来院</button></div>
      <div class="row nbox" style="margin-top:12px;gap:12px 24px;align-items:flex-start">
       <div><label class="fld" for="birth">生年月日（数字8桁・あとからでも可）</label><input type="text" id="birth" inputmode="numeric" autocomplete="off" placeholder="例：19800115" style="width:220px"><div class="note" id="birthNote" style="margin-top:4px"></div></div>
       <div><label class="fld">性別（必須）</label><div class="row chips" id="sex"></div></div>
      </div></div>
-    <div class="sub" id="reBox" hidden><p>再患の来院理由</p><div class="row chips" id="reR"></div></div>
+    <div class="sub" id="reBox" hidden><p>再患の来院理由（あてはまるものをすべて選ぶ）</p><div class="row chips" id="reR"></div></div>
     <label class="fld" style="margin-top:10px">保険の種類</label>
     <div class="row chips" id="hoken"></div>
     <p class="sub" id="hokenNote" hidden></p>
@@ -350,6 +350,21 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   const AFTER = ["次回予約あり", "検討中", "施術希望なし"];
   const NEWR = ["紹介", "体験カード", "外部活動", "エキテン", "HP", "Google口コミ", "看板", "チラシ", "Instagram", "Facebook", "LINE"];
   const RER = ["LINE", "チラシ", "紹介", "体験カード", "信頼"];
+  const splitR = (s) => String(s || "").split("・").filter(Boolean), hasR = (s, v) => splitR(s).includes(v);
+  const togR = (list, s, v) => {
+    const a = splitR(s);
+    return list.filter((x) => x === v ? !a.includes(v) : a.includes(x)).join("・");
+  };
+  const chipsMulti = (el, list, get, set, redraw) => {
+    el.innerHTML = list.map((v) => '<button type="button" class="opt '.concat(hasR(get(), v) ? "on" : "", '" data-v="').concat(esc(v), '" aria-pressed="').concat(hasR(get(), v), '">').concat(esc(v), "</button>")).join("");
+    el.onclick = (e) => {
+      const b = e.target.closest("button");
+      if (b) {
+        set(togR(list, get(), b.dataset.v));
+        redraw();
+      }
+    };
+  };
   const ITEMS = [["hoken", "自己負担金（保険）"], ["jihi", "自由診療"], ["shinkyu", "鍼灸"], ["buppan", "物販・テープ"], ["card", "Wellnessカード購入"]];
   const AMT = ITEMS.map((x) => x[0]);
   const PRESETS = { hoken: [500, 700, 800, 1e3, 1500, 2e3, 2500], jihi: [1e3, 2e3, 3e3, 4e3, 5e3, 6e3, 7e3], shinkyu: [1e3, 2e3, 3e3, 4e3, 5e3, 6e3, 7e3], buppan: [], card: [1e4, 3e4, 5e4] };
@@ -506,9 +521,9 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     c.AB = c.AD + c.AE;
     c.AC = cntP((r) => AMT.some((k2) => payParts(r, k2).some(([q, n]) => q === "Wellness" && n > 0)));
     const NC = ["AF", "AG", "AH", "AI", "AJ", "AK", "AL", "AM", "AN", "AO", "AP"];
-    NEWR.forEach((v, i) => c[NC[i]] = cnt((r) => r.kubun === "新患" && r.newR === v));
+    NEWR.forEach((v, i) => c[NC[i]] = cnt((r) => r.kubun === "新患" && hasR(r.newR, v)));
     const RC = ["AQ", "AR", "AS", "AT", "AU"];
-    RER.forEach((v, i) => c[RC[i]] = cnt((r) => r.kubun === "再患" && r.reR === v));
+    RER.forEach((v, i) => c[RC[i]] = cnt((r) => r.kubun === "再患" && hasR(r.reR, v)));
     c.AV = +day2.resv || 0;
     c.AW = cnt((r) => ck(r, "tojitsu"));
     c.AX = cnt((r) => ck(r, "jikai"));
@@ -922,8 +937,8 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("pnameLabel").textContent = B ? "氏名（わかれば・空欄でOK）" : "氏名（必須）";
     $("pidLabel").textContent = B ? "患者番号（わかれば）" : S ? "患者番号（まだなければ空欄でOK）" : u.kubun === "新患" ? "患者番号（新患の方は、あとから入れてもOK）" : "患者番号（必須）";
     chips($("kubun"), KUBUN, () => u.kubun, (v) => u.kubun = v, drawUke);
-    chips($("newR"), NEWR, () => u.newR, (v) => u.newR = v, drawUke);
-    chips($("reR"), RER, () => u.reR, (v) => u.reR = v, drawUke);
+    chipsMulti($("newR"), NEWR, () => u.newR, (v) => u.newR = v, drawUke);
+    chipsMulti($("reR"), RER, () => u.reR, (v) => u.reR = v, drawUke);
     chips($("cR"), NEWR, () => u.newR, (v) => u.newR = u.newR === v ? "" : v, drawUke);
     chips($("hoken"), HOKEN, () => u.hoken, (v) => u.hoken = v, drawUke);
     chips($("u-staff"), STAFF, () => u.staff, (v) => u.staff = u.staff === v ? "" : v, drawUke);
@@ -1661,7 +1676,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const q = $("cq").value;
     const list = normName(q) ? findC(q) : custSorted || (custSorted = customers.filter((c) => c.src === "M").sort((a, b) => (b.last || "").localeCompare(a.last || "") || +b.pid - +a.pid));
     $("custBody").innerHTML = list.slice(0, custShow).map((c) => '<tr><td class="num">'.concat(esc(c.pid || "—"), "</td><td>").concat(esc(c.name), '</td><td class="kn">').concat(esc(c.kana), "</td><td>").concat(esc(c.tanto || ""), "</td><td>").concat(esc(c.hoken || "")).concat(c.prepaid ? "・カード" : "", '</td><td class="r num">').concat(c.visits || 0, '</td><td class="num">').concat(esc(c.last || "—"), "</td><td>").concat(c.src === "T" ? '<button data-edit="'.concat(esc(c.cid), '">直す</button>') : "", "</td></tr>")).join("") || '<tr><td colspan="8">見つかりません</td></tr>';
-    $("custNote").innerHTML = (list.length > custShow ? "".concat(list.length, "人中").concat(custShow, '人を表示しています。 <button type="button" id="custMore">さらに50人表示</button> ') : "".concat(list.length, "人")) + '<br>マスタの方の氏名・住所などは、これまでどおり顧客管理データ（CSV→マスタを更新）で直してください。来院回数は会計入力での回数です。台帳の方（以前の患者様）は、検索したときだけ表示します。 <button type="button" id="custRefresh">患者様の一覧を最新にする</button> <a class="btnlink" href="https://shinshindo-okinawa.github.io/shinshindo-kaikei/guide.html" target="_blank" rel="noopener">操作ガイドを開く（別タブ）</a>';
+    $("custNote").innerHTML = (list.length > custShow ? "".concat(list.length, "人中").concat(custShow, '人を表示しています。 <button type="button" id="custMore">さらに50人表示</button> ') : "".concat(list.length, "人")) + '<br>マスタの方の氏名・住所などは、これまでどおり顧客管理データ（CSV→マスタを更新）で直してください。来院回数は会計入力での回数です。台帳の方（以前の患者様）は、検索したときだけ表示します。 <button type="button" id="custRefresh">患者様の一覧を最新にする</button>';
     const e = editId && cById(editId);
     const eb = $("editBox");
     eb.hidden = !e;
