@@ -94,6 +94,12 @@ a.btnlink:focus-visible{outline:3px solid #3d7bd9;outline-offset:2px}
 .bn.bad{background:#fdecea;color:#7a1d0f;border:2px solid var(--red)}
 .bn.warnbn{background:#fff6d6;color:#4d3b00;border:2px solid #e0b800}
 .bn.bad button{background:var(--red);color:#fff;border-color:var(--red)}
+.bn.infobn{background:var(--panel);color:var(--ink);border:2px solid var(--line)}
+.bn button.mini{min-height:36px;padding:2px 10px;font-size:14px;font-weight:500;margin-left:6px}
+#pastDet{margin:0 0 16px;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+#pastDet summary{cursor:pointer;font-weight:700;min-height:32px}
+#pastDet summary.warn{color:var(--red)}
+tr.needrow td{background:#fff6d6}tr.muted td{color:var(--sub)}
 @media(max-width:600px){.bn{flex-direction:column;align-items:stretch}}
 .mode{font-size:13px;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
 .mode.live{color:var(--red);border-color:var(--red);font-weight:700}
@@ -283,6 +289,7 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
 </section>
 
 <section class="view" id="v-close">
+ <details id="pastDet"><summary id="pastSum">前の日の入力状況</summary><div id="pastBox"></div></details>
  <div id="closeWait"></div>
  <div id="azBox"></div>
  <div id="bsBox"></div>
@@ -845,12 +852,64 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       if (el && el.scrollIntoView) el.scrollIntoView({ block: "start" });
     }, 50);
   };
+  let pastDays = [];
+  const WD = "日月火水木金土";
+  const fmtDW = (d) => {
+    const t = /* @__PURE__ */ new Date(d + "T00:00:00");
+    return fmtMD(d) + "（" + WD[t.getDay()] + "）";
+  };
+  const pastTodo = () => pastDays.filter((x) => x.before > 0 || x.done > 0 && !x.closed);
+  const pastWhy = (x) => [x.before ? "会計前 ".concat(x.before, "件") : "", x.done && !x.closed ? "締めの反映がまだ" : "", x.noPid ? "患者番号まだの新患 ".concat(x.noPid, "人") : ""].filter(Boolean).join("・");
+  async function loadPast() {
+    try {
+      const r = await call("dayStatus", {});
+      if (r.ok) {
+        pastDays = r.days || [];
+        drawBanner();
+        if (curView === "close") drawPast();
+      }
+    } catch (e) {
+    }
+  }
+  function openDate(d, view) {
+    if (!d) return;
+    date = d;
+    $("date").value = d;
+    u = blankU();
+    selId = null;
+    k = null;
+    load();
+    show(view || "list");
+    scrollTo(0, 0);
+  }
+  function drawPast() {
+    const el = $("pastBox");
+    if (!el) return;
+    const todo = pastTodo();
+    $("pastSum").textContent = "前の日の入力状況（直近30日）" + (todo.length ? "：入力が途中の日 ".concat(todo.length, "日") : "：途中の日はありません");
+    $("pastSum").className = todo.length ? "warn" : "";
+    if (todo.length && !$("pastDet").dataset.touched) $("pastDet").open = true;
+    el.innerHTML = pastDays.length ? '<p class="note">記録が0件の日は、休診日なら問題ありません。入れ忘れの日は「開く」からその日の受付・会計を入れてください。</p><div class="scroll"><table class="list"><thead><tr><th>日付</th><th class="r">会計済</th><th class="r">会計前</th><th>締めの反映</th><th>確認すること</th><th></th></tr></thead><tbody>'.concat(pastDays.slice().reverse().map((x) => {
+      const need = x.before > 0 || x.done > 0 && !x.closed, none = !x.done && !x.before;
+      return '<tr class="'.concat(need ? "needrow" : none ? "muted" : "", '"><td>').concat(esc(fmtDW(x.date)), '</td><td class="r num">').concat(x.done, '</td><td class="r num">').concat(x.before ? '<b class="warn">'.concat(x.before, "</b>") : 0, "</td><td>").concat(x.closed ? "済み" : x.done ? '<span class="warn">まだ</span>' : "—", "</td><td>").concat(none ? "記録なし（休診日？）" : esc(pastWhy(x)) || "—", '</td><td><button type="button" data-pd="').concat(esc(x.date), '">開く</button></td></tr>');
+    }).join(""), "</tbody></table></div>") : '<p class="note">読み込み中…（「最新にする」で読み込み直せます）</p>';
+  }
+  $("pastBox").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b && b.dataset.pd) openDate(b.dataset.pd, "list");
+  };
+  $("pastDet").addEventListener("toggle", () => {
+    $("pastDet").dataset.touched = "1";
+  });
   function drawBanner() {
     const el = $("banner");
     if (!el) return;
     const h = [];
     if (failed.length) h.push('<div class="bn bad" role="alert"><div><b>送信できなかった記録が '.concat(failed.length, " 件あります</b>").concat(failed.slice(0, 3).map((q) => "<br>・".concat(esc(q.data && q.data.visit ? dispName(q.data.visit.name) : "記録"), "：").concat(esc(q.error))).join("")).concat(failed.length > 3 ? "<br>ほか " + (failed.length - 3) + " 件" : "", '<br>「確認する」から直して送り直すか、取り消してください。</div><button type="button" data-bn="failed">確認する</button></div>'));
     if (!online && queue.length) h.push('<div class="bn warnbn" role="status"><div><b>サーバーにつながっていません</b><br>'.concat(queue.length, ' 件をこのiPadに保存しています。つながると自動で送ります（画面を閉じても消えません）。</div><button type="button" data-bn="retry">今すぐ送る</button></div>'));
+    const todo = pastTodo();
+    if (todo.length) h.push('<div class="bn warnbn" role="status"><div><b>入力が途中の日があります</b>'.concat(todo.slice(0, 4).map((x) => "<br>・".concat(esc(fmtDW(x.date)), "：").concat(esc(pastWhy(x)), ' <button type="button" class="mini" data-bn="open" data-d="').concat(esc(x.date), '">この日を開く</button>')).join("")).concat(todo.length > 4 ? "<br>ほか ".concat(todo.length - 4, " 日（「締め」タブの「前の日の入力状況」）") : "", '</div><button type="button" data-bn="past">一覧を見る</button></div>'));
+    if (date !== ymd(/* @__PURE__ */ new Date())) h.push('<div class="bn infobn" role="status"><div><b>'.concat(esc(fmtDW(date)), ' の記録を表示しています</b>（今日ではありません）</div><button type="button" data-bn="today">今日に戻す</button></div>'));
     notices.forEach((x) => h.push('<div class="bn warnbn" role="status"><div><b>お知らせ（'.concat(esc(x.at), "）</b><br>").concat(esc(x.t), '</div><button type="button" data-bn="close" data-id="').concat(esc(x.id), '">閉じる</button></div>')));
     el.innerHTML = h.join("");
     el.hidden = !h.length;
@@ -862,6 +921,12 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     else if (b.dataset.bn === "retry") {
       online = true;
       flush();
+    } else if (b.dataset.bn === "open") openDate(b.dataset.d, "list");
+    else if (b.dataset.bn === "today") openDate(ymd(/* @__PURE__ */ new Date()), "uke");
+    else if (b.dataset.bn === "past") {
+      show("close");
+      $("pastDet").open = true;
+      setTimeout(() => $("pastDet").scrollIntoView({ block: "start" }), 50);
     } else if (b.dataset.bn === "close") {
       notices = notices.filter((x) => x.id !== b.dataset.id);
       ls.set("ssd-notices", notices);
@@ -1842,6 +1907,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   function drawClose() {
     drawAz();
     drawBs();
+    drawPast();
     const np = newMissing();
     $("noPidBox").innerHTML = np.length ? '<div class="dupbox"><h3>新患の方で、まだ入っていない項目があります（'.concat(np.length, '人）</h3><p class="note" style="margin:2px 0 8px">販売データへ反映する前に入れておくと確実です。入れずに反映することもでき、あとからでも入れられます（番号を入れた時点でマスタに追加します）。</p>').concat(np.map((r) => '<div class="dupg nfill"><span>'.concat(esc(r.name), " 様</span>").concat(!r.pid ? '<input type="text" inputmode="numeric" autocomplete="off" data-nf="pid" data-for="'.concat(esc(r.id), '" placeholder="患者番号">') : "").concat(!r.birth ? '<input type="text" inputmode="numeric" autocomplete="off" data-nf="birth" data-for="'.concat(esc(r.id), '" placeholder="生年月日 例：19800115">') : "", '<button type="button" data-fill="').concat(esc(r.id), '">登録</button></div>')).join(""), '<p class="note" id="nfMsg" style="margin:6px 0 0"></p></div>') : "";
     ["staff", "resv", "bank", "flyer"].forEach((key) => {
@@ -1947,6 +2013,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         drawClose();
         return msg('<span class="warn">'.concat(esc(res.target), "の").concat(+date.slice(8), '日の行に、すでに違う数字が入っています。</span><div class="scroll" style="margin-top:6px"><table class="list"><tr><th>列</th><th>項目</th><th class="r">いまの値</th><th class="r">反映する値</th></tr>').concat(res.existing.map((x) => "<tr><td>".concat(esc(x.col), "</td><td>").concat(esc(x.label), '</td><td class="r num">').concat(esc(x.old), '</td><td class="r num">').concat(esc(x.new), "</td></tr>")).join(""), '</table></div><p class="note">上書きしてよければ、もう一度ボタンを押してください。</p>'));
       }
+      setTimeout(loadPast, 500);
       closeArm = "";
       infoAck = false;
       day.closedAt = "たった今";
@@ -2314,6 +2381,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   $("reload").onclick = () => {
     az.at = 0;
     load();
+    loadPast();
   };
   (async () => {
     let legacy = null;
@@ -2346,7 +2414,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     drawUke();
     drawStatus();
     if (!cfg.key || !cfg.url || cfg.url === "__GAS_URL__") showSetup();
-    else load();
+    else {
+      load();
+      setTimeout(loadPast, 1500);
+    }
   })();
 })();
 
