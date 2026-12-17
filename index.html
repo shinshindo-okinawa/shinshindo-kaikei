@@ -100,6 +100,11 @@ a.btnlink:focus-visible{outline:3px solid #3d7bd9;outline-offset:2px}
 #pastDet summary{cursor:pointer;font-weight:700;min-height:32px}
 #pastDet summary.warn{color:var(--red)}
 tr.needrow td{background:#fff6d6}tr.muted td{color:var(--sub)}
+.lastpay{margin:10px 0 0;border:1px solid var(--line);border-left:5px solid var(--ink);border-radius:10px;padding:8px 12px;font-size:15px;line-height:1.6;background:var(--bg)}
+#k-last{margin:8px 0 4px}
+.lastpay .lpt{font-size:14px;color:var(--sub)}.lastpay .lpt b{color:var(--ink);font-size:15px}
+.lastpay .lp1+.lp1{border-top:1px dashed var(--line);margin-top:4px;padding-top:4px}
+.lastpay .lph{display:inline-block;font-size:13px;color:var(--sub);margin-right:8px}
 @media(max-width:600px){.bn{flex-direction:column;align-items:stretch}}
 .mode{font-size:13px;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
 .mode.live{color:var(--red);border-color:var(--red);font-weight:700}
@@ -202,6 +207,7 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
     <div style="flex:1;max-width:280px"><label class="fld" for="pkana">フリガナ（カタカナ・任意）</label><input id="pkana" type="text" autocomplete="off" placeholder="例：ヤマダ ハナコ"></div>
    </div>
    <p class="note" id="u-cinfo" style="margin:8px 0 0"></p>
+   <div class="lastpay" id="u-last" hidden></div>
 
    <div id="u-kaikeiBox">
     <h2>来院区分</h2>
@@ -244,6 +250,7 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
   <div id="k-empty"><p class="note" style="margin-top:44px">左の一覧から会計する方を選んでください。</p></div>
   <div id="k-panel" hidden>
    <div class="khead" id="k-head"></div>
+<div class="lastpay" id="k-last" hidden></div>
    <h2 id="kStaffH">担当（必須）</h2>
    <div class="row chips" id="k-staff"></div>
    <div id="k-soudan" hidden><h2>相談のあと</h2><div class="row chips" id="after"></div></div>
@@ -1037,6 +1044,45 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       }
     }
   });
+  const lastCache = {};
+  function needLast(cid, pid, d, ex, redraw) {
+    if (String(cid || "").startsWith("tmp-")) cid = "";
+    if (!cid && !pid) return null;
+    const key = [cid || "", normPid(pid || ""), d, ex || ""].join("|");
+    if (!lastCache[key]) {
+      lastCache[key] = { loading: true };
+      call("lastVisit", { cid, pid, date: d, excludeId: ex || "" }).then((r) => {
+        lastCache[key] = r && r.ok ? r : { err: true };
+        redraw();
+      }).catch(() => {
+        lastCache[key] = { err: true };
+        delete lastCache[key].loading;
+        setTimeout(() => {
+          delete lastCache[key];
+        }, 3e4);
+        redraw();
+      });
+    }
+    return lastCache[key];
+  }
+  const SHORT = { hoken: "自己負担金", jihi: "自由診療", shinkyu: "鍼灸", buppan: "物販・テープ", card: "Wellnessカード購入" };
+  function lastPayHtml(r) {
+    if (!r) return "";
+    if (r.loading) return '<span class="note">前回の支払いを読み込んでいます…</span>';
+    if (r.err) return '<span class="note">前回の支払いを読み込めませんでした（つながったら表示します）</span>';
+    if (!r.found) return '<span class="note">前回の会計の記録はありません（12/1より前の来院は表示されません）</span>';
+    const one = (v) => {
+      const head = v.mode === "henkin" ? "預り金の返金" : v.mode === "buy" ? "購入のみ" : v.mode === "soudan" ? "無料相談のみ" : [v.staff ? "担当 " + v.staff : "", v.hoken].filter(Boolean).join("・");
+      const items = ITEMS.filter(([key]) => +(v.amt || {})[key]).map(([key]) => {
+        const pp = payParts(v, key).map(([q, n]) => "".concat(q, " ").concat(yen(n))), kn = kenOf(v, key);
+        if (kn) pp.push("商品券 " + yen(kn));
+        return "".concat(SHORT[key], " <b>").concat(yen(v.amt[key]), "</b>（").concat(esc(pp.join("＋")), "）");
+      });
+      const tot = AMT.reduce((a, key) => a + (+(v.amt || {})[key] || 0), 0);
+      return '<div class="lp1"><span class="lph">'.concat(esc(head)).concat(v.azukari ? '・<span class="warn">' + esc(v.azReason || "預り金") + "</span>" : "", "</span>").concat(items.length ? items.join("　") : '<span class="note">金額なし</span>').concat(items.length > 1 ? '　<span class="note">合計 '.concat(yen(tot), "</span>") : "", "</div>");
+    };
+    return '<div class="lpt">前回の支払い　<b>'.concat(esc(fmtDW(r.date)), "</b></div>") + r.visits.map(one).join("");
+  }
   function drawUke() {
     drawDayStart();
     const S = u.mode === "soudan", B = u.mode === "buy";
@@ -1074,6 +1120,12 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const azs = azFor(c || (u.pid ? byPid.get(normPid(u.pid)) : null));
     if (azs.length) info += (info ? "<br>" : "") + '<span class="azalert">預り金（返金待ち）があります：'.concat(azs.map((x) => fmtMD(x.date) + " " + yen(x.amt) + "（" + (x.reason || "保険証忘れ") + "）").join("、"), "。今日の会計の画面で、前回分と合わせて精算できます。</span>");
     $("u-cinfo").innerHTML = info;
+    const who = c || (u.pid ? byPid.get(normPid(u.pid)) : null);
+    const lp = !S && who && (who.pid || who.src === "T" || who.src === "N") ? needLast(who.cid, who.pid, date, u.id, () => {
+      if (curView === "uke") drawUke();
+    }) : null;
+    $("u-last").innerHTML = lastPayHtml(lp);
+    $("u-last").hidden = !lp;
     $("u-sum").textContent = u.name ? "".concat(u.name, " 様") : B ? "名前なしの購入" : "—";
     $("u-sumd").innerHTML = u.name ? [u.pid ? "No." + esc(u.pid) : "", S ? "無料相談のみ" : B ? "購入のみ" : esc(u.kubun) + (u.newR ? "（" + esc(u.newR) + "）" : "") + (u.reR ? "（" + esc(u.reR) + "）" : ""), S ? "" : esc(u.hoken), u.staff ? "担当 " + esc(u.staff) : "", u.chk.tojitsu ? "当日予約" : ""].filter(Boolean).join("・") : "患者様を選ぶか入力してください";
     $("u-save").textContent = u.id ? "受付内容を保存する" : B ? "購入の会計へ進む" : "受付する";
@@ -1298,6 +1350,13 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const S = isS(k), B = isB(k), c = cById(k.cid);
     if (B) $("k-head").innerHTML = '<div class="kname">'.concat(esc(dispName(k.name)), '</div><div class="note">').concat(k.pid ? esc(k.pid) + "・" : "", "購入のみ（来院数には入れません・売上には入ります）</div>");
     else $("k-head").innerHTML = '<div class="kname">'.concat(esc(k.name), ' 様</div><div class="note">').concat(k.pid ? esc(k.pid) : S ? "番号なし" : '<span class="warn">患者番号まだ（あとで「本日の記録」で入力）</span>', "・").concat(S ? "無料相談のみ" : esc(k.kubun) + (k.newR ? "（" + esc(k.newR) + "）" : "") + (k.reR ? "（" + esc(k.reR) + "）" : "") + "・" + esc(k.hoken)).concat(k.chk.tojitsu ? "・当日予約" : "").concat(!S && k.kubun === "新患" && k.birth ? "・" + esc(k.birth) + "（" + ageOf(k.birth) + "歳）" : "").concat(!S && k.kubun === "新患" && k.sex ? "・" + esc(k.sex) : "").concat(k.isNew || !c && k.pid ? "・<b>新患（会計でマスタに追加）</b>" : "").concat(c && c.src === "M" && c.prepaid ? "・Wellnessカードあり" : "", "</div>");
+    {
+      const lp = needLast(k.cid, k.pid, k.date || date, k.id, () => {
+        if (curView === "kai" && k) drawKai();
+      });
+      $("k-last").innerHTML = lastPayHtml(lp);
+      $("k-last").hidden = !lp;
+    }
     chips($("k-staff"), STAFF, () => k.staff, (v) => {
       k.staff = v;
       drawAmts();
