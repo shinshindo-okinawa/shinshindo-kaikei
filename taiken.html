@@ -105,6 +105,10 @@ tr.needrow td{background:#fff6d6}tr.muted td{color:var(--sub)}
 .lastpay .lpt{font-size:14px;color:var(--sub)}.lastpay .lpt b{color:var(--ink);font-size:15px}
 .lastpay .lp1+.lp1{border-top:1px dashed var(--line);margin-top:4px;padding-top:4px}
 .welbox{margin:6px 0 4px;border:1px solid var(--line);border-left:5px solid #2f6f4f;border-radius:10px;padding:8px 12px;font-size:15px;line-height:1.6}
+#k-wSum{margin:10px 0 0;border:1px solid var(--line);border-left:5px solid #2f6f4f;border-radius:10px;padding:8px 12px;font-size:14px}
+#k-wSum .wst{font-weight:700;margin-bottom:4px}
+#k-wSum .wsr{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+#k-wSum .wsa{border-top:1px solid var(--line);margin-top:4px;padding-top:6px;font-size:16px}
 .welbox .mini{min-height:36px;padding:2px 10px;font-size:14px;margin-top:4px}
 .lastpay .lph{display:inline-block;font-size:13px;color:var(--sub);margin-right:8px}
 @media(max-width:600px){.bn{flex-direction:column;align-items:stretch}}
@@ -2542,6 +2546,7 @@ ${hist.length ? hist.map((r) => `<tr><td>${esc(String(r[0]).slice(5, 16))}</td><
    <div class="total"><small id="tLabel">合計</small><div class="big" id="tSum">¥0</div></div>
    <div class="brk" id="tBrk"></div>
    <div id="k-azSum"></div>
+   <div id="k-wSum" hidden></div>
    <div class="note warnlist" id="k-check"></div>
    <div class="msg" id="k-msg" role="status"></div>
    <button class="primary" id="k-save">会計を確定する</button>
@@ -3350,21 +3355,51 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     return d;
   };
   let wEdit = false;
+  function wCalc() {
+    const c = cById(k.cid) || (k.pid ? byPid.get(normPid(k.pid)) : null), h = wHolderOf(c || { pid: k.pid }, k.wHolder), eff = wEffect(k);
+    const orig = rows.find((x) => x.id === k.id), saved = !!(orig && orig.status === "会計済" && !orig._pending);
+    const prevNo = saved && orig.wNo ? normPid(orig.wNo) : "", prevEff = prevNo ? wEffect(orig) : 0;
+    const diff = h && prevNo && h.pid === prevNo ? eff - prevEff : eff;
+    const bal = hasCard(h) ? +h.wbal : 0;
+    return { c, h, eff, diff, bal, after: bal + diff, saved, card: +(k.amt || {}).card > 0 ? +k.amt.card : 0, use: (+(k.amt || {}).card > 0 ? +k.amt.card : 0) - eff };
+  }
   function drawWel() {
-    const el = $("k-wel");
+    const el = $("k-wel"), sm = $("k-wSum");
     if (!el) return;
     if (!wOn || !k || isS(k)) {
       el.hidden = true;
+      if (sm) sm.hidden = true;
       return;
     }
-    const c = cById(k.cid) || (k.pid ? byPid.get(normPid(k.pid)) : null), h = wHolderOf(c || { pid: k.pid }, k.wHolder), eff = wEffect(k);
-    if (!hasCard(h) && !eff && !k.wHolder) {
+    const w = wCalc(), { c, h } = w;
+    if (!hasCard(h) && !w.eff && !k.wHolder) {
       el.hidden = true;
+      if (sm) sm.hidden = true;
       return;
     }
     el.hidden = false;
-    const bal = hasCard(h) ? +h.wbal : 0, after = bal + eff, fam = h && c && h.pid !== c.pid ? "（".concat(k.wHolder ? "選び直した方" : "家族カード", "・代表：").concat(esc(h.name), " 様）") : "";
-    el.innerHTML = "<div><b>Wellness残金</b> ".concat(h ? yen(bal) + fam : '<span class="warn">残金を記録する方がいません（患者番号を確認してください）</span>').concat(eff ? '　→ この会計のあと <b class="'.concat(after < 0 ? "warn" : "", '">').concat(yen(after), "</b>") : "", "</div>") + (after < 0 && eff < 0 ? '<div class="warn">残金が足りません（'.concat(yen(-after), " 不足）。このまま確定するとマイナスで記録します。</div>") : "") + (wEdit ? '<div class="row" style="margin-top:6px;align-items:center"><label class="fld" for="wHolderIn" style="margin:0">今回使うカードの方の患者番号</label><input id="wHolderIn" class="pid num" type="text" inputmode="numeric" value="'.concat(esc(k.wHolder || ""), '" style="max-width:160px"><button type="button" id="wHolderOk">決定</button><button type="button" id="wHolderClr">元に戻す</button></div>') : '<button type="button" class="mini" id="wHolderEdit">別の方のカードで払う</button>'.concat(k.wHolder ? ' <button type="button" class="mini" id="wHolderClr">元のカードに戻す</button>' : ""));
+    const fam = h && c && h.pid !== c.pid ? "（".concat(k.wHolder ? "選び直した方" : "家族カード", "・代表：").concat(esc(h.name), " 様）") : "";
+    const nxt = w.diff ? "　→ ".concat(w.saved ? "直した内容で確定すると" : "この会計のあと", ' <b class="').concat(w.after < 0 ? "warn" : "", '">').concat(yen(w.after), "</b>") : w.saved && w.eff ? '　<span class="note">（この会計の分を含む）</span>' : "";
+    el.innerHTML = "<div><b>Wellness残金</b> ".concat(h ? yen(w.bal) + fam : '<span class="warn">残金を記録する方がいません（患者番号を確認してください）</span>').concat(nxt, "</div>") + (w.after < 0 && w.diff < 0 ? '<div class="warn">残金が足りません（'.concat(yen(-w.after), " 不足）。このまま確定するとマイナスで記録します。</div>") : "") + (wEdit ? '<div class="row" style="margin-top:6px;align-items:center"><label class="fld" for="wHolderIn" style="margin:0">今回使うカードの方の患者番号</label><input id="wHolderIn" class="pid num" type="text" inputmode="numeric" value="'.concat(esc(k.wHolder || ""), '" style="max-width:160px"><button type="button" id="wHolderOk">決定</button><button type="button" id="wHolderClr">元に戻す</button></div>') : '<button type="button" class="mini" id="wHolderEdit">別の方のカードで払う</button>'.concat(k.wHolder ? ' <button type="button" class="mini" id="wHolderClr">元のカードに戻す</button>' : ""));
+    if (sm) {
+      if (!h || !w.diff && !hasCard(h)) {
+        sm.hidden = true;
+      } else {
+        sm.hidden = false;
+        const rowsH = [];
+        if (!w.diff) rowsH.push('<div class="wsr"><span>Wellness残金'.concat(w.saved && w.eff ? "（この会計を含む）" : "", "</span><b>").concat(yen(w.bal), "</b></div>"));
+        else {
+          rowsH.push('<div class="wsr"><span>今の残金</span><span>'.concat(yen(w.bal), "</span></div>"));
+          if (w.saved) rowsH.push('<div class="wsr"><span>直した分</span><span>'.concat(w.diff > 0 ? "＋" : "−").concat(yen(Math.abs(w.diff)), "</span></div>"));
+          else {
+            if (w.card) rowsH.push('<div class="wsr"><span>カード購入</span><span>＋'.concat(yen(w.card), "</span></div>"));
+            if (w.use) rowsH.push('<div class="wsr"><span>Wellnessで払う</span><span>−'.concat(yen(w.use), "</span></div>"));
+          }
+          rowsH.push('<div class="wsr wsa"><span>会計後の残金</span><b class="'.concat(w.after < 0 ? "warn" : "", '">').concat(yen(w.after), "</b></div>"));
+        }
+        sm.innerHTML = '<div class="wst">Wellnessカード'.concat(fam ? '<br><span class="note">' + fam.replace(/[（）]/g, "") + "</span>" : "", "</div>") + rowsH.join("");
+      }
+    }
   }
   $("k-wel").onclick = (e) => {
     const b = e.target.closest("button");
