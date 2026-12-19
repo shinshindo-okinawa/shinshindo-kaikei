@@ -642,7 +642,7 @@ function readMaster() {
   return { s, list };
 }
 const W_BAL = "Wellness残金", W_OWN = "Wellness共有（代表者の患者番号）", WH = ["日時", "日付", "患者番号", "氏名", "内容", "増減", "残金", "来院ID", "メモ"];
-let WC_ = void 0;
+let WC_ = void 0, WCH_ = null;
 function wCols_(s) {
   if (REQ_ && WC_ !== void 0) return WC_;
   const n = s.getLastColumn(), h = n ? s.getRange(1, 1, 1, n).getValues()[0].map((x) => String(x).trim()) : [];
@@ -652,7 +652,7 @@ function wCols_(s) {
 }
 const wellnessOn = (st) => String((st || {})["Wellness残金の管理"] || "") === "する";
 function wEffect_(v) {
-  if (!v || v.status !== "会計済" || v.mode === "henkin" || v.mode === "soudan") return 0;
+  if (!v || v.status !== "会計済" || v.mode === "soudan") return 0;
   let d = +(v.amt || {}).card > 0 ? +v.amt.card : 0;
   AMT.forEach((k) => payParts(v, k).forEach(([q, n]) => {
     if (q === "Wellness") d -= +n || 0;
@@ -661,7 +661,10 @@ function wEffect_(v) {
 }
 function wHolder_(v, M) {
   const over = normPid(v.wHolder || "");
-  if (over) return over;
+  if (over) {
+    const mo = M.list.find((x) => x.pid === over);
+    return mo && mo.wown ? mo.wown : over;
+  }
   if (!v.pid) return "";
   const m = M.list.find((x) => x.pid === v.pid);
   return m && m.wown ? m.wown : v.pid;
@@ -694,6 +697,7 @@ function wApply_(pid, delta, kind, vid, memo) {
   if (delta) {
     M.s.getRange(m.row, wc.bal).setValue(nb);
     rows.push([now, today, pid, m.name, kind, delta, nb, vid || "", memo || ""]);
+    if (WCH_) WCH_[pid] = nb;
   }
   if (rows.length) h.getRange(h.getLastRow() + 1, 1, rows.length, WH.length).setValues(rows);
   return { pid, name: m.name, balance: delta ? nb : base };
@@ -728,6 +732,41 @@ function wScan_(st) {
   if (rows.length) h.getRange(h.getLastRow() + 1, 1, rows.length, WH.length).setValues(rows);
   return rows.length;
 }
+function checkWellness() {
+  const M = readMaster(), wc = wCols_(M.s), st = settingsRead_();
+  const h = ss().getSheetByName(SH.W), V = sheet(SH.V), vh = V.getRange(1, 1, 1, V.getLastColumn()).getValues()[0].map(String);
+  const out = { マスタの列: wc ? "残金=" + wc.bal + "列目・共有=" + wc.own + "列目" : "なし", 履歴シート: h ? "あり（" + (h.isSheetHidden() ? "非表示" : "表示中") + "・" + Math.max(0, h.getLastRow() - 1) + "行）" : "なし", 来院記録の列: vh.indexOf("Wellness残金の番号") >= 0 ? "あり" : "なし", 設定: String(st["Wellness残金の管理"] || "（行なし）") };
+  if (wc) {
+    const vals = M.s.getRange(2, 1, Math.max(1, M.s.getLastRow() - 1), Math.max(wc.bal, wc.own)).getValues(), pids = {};
+    M.list.forEach((m) => pids[m.pid] = 1);
+    let n = 0, sum = 0, zero = 0, bad = 0, neg = 0, own = 0, ownBad = 0, ownNoCard = 0;
+    const bal = {};
+    M.list.forEach((m) => {
+      if (m.wbal !== "") bal[m.pid] = m.wbal;
+    });
+    vals.forEach((r) => {
+      const b = r[wc.bal - 1], o = String(r[wc.own - 1]).trim();
+      if (b !== "" && b != null) {
+        if (isNaN(+b)) bad++;
+        else {
+          n++;
+          sum += +b;
+          if (+b === 0) zero++;
+          if (+b < 0) neg++;
+        }
+      }
+      if (o) {
+        own++;
+        const p = normPid(o);
+        if (!pids[p]) ownBad++;
+        else if (!(p in bal)) ownNoCard++;
+      }
+    });
+    Object.assign(out, { 残金が入っている人数: n, 残金の合計: sum, うち0円: zero, マイナス: neg, 数字以外: bad, 共有が入っている人数: own, 共有の番号がマスタにない: ownBad, 共有先に残金が入っていない: ownNoCard });
+  }
+  console.log(JSON.stringify(out, null, 1));
+  return out;
+}
 function setupWellness() {
   const M = sheet(SH.M), n = M.getLastColumn(), h = M.getRange(1, 1, 1, n).getValues()[0].map((x) => String(x).trim()), add = [];
   if (h.indexOf(W_BAL) < 0) add.push(W_BAL);
@@ -737,6 +776,7 @@ function setupWellness() {
     M.getRange(1, n + 1, 1, add.length).setValues([add]).setFontWeight("bold");
   }
   wHistSheet_();
+  ensureVH();
   const S = readAll(SH.S);
   if (!S.rows.some((r) => String(r[0]) === "Wellness残金の管理")) S.s.appendRow(["Wellness残金の管理", "しない", "する にすると、会計のたびにマスタの「Wellness残金」を増減し、履歴に残す"]);
   stClear_();
@@ -1226,6 +1266,7 @@ function doPost(e) {
     const req = JSON.parse(e.postData.contents || "{}");
     ST_ = null;
     WC_ = void 0;
+    WCH_ = {};
     REQ_ = true;
     const st = settings();
     if (!st["APIキー"] || req.key !== st["APIキー"]) throw new Error("この端末は登録されていません（APIキーが違います）");
@@ -1235,6 +1276,7 @@ function doPost(e) {
     lock.waitLock(2e4);
     try {
       res = Object.assign({ ok: true }, fn(req.data || {}, st));
+      if (WCH_ && Object.keys(WCH_).length) res.wChanged = WCH_;
     } finally {
       lock.releaseLock();
     }
@@ -1243,6 +1285,7 @@ function doPost(e) {
   }
   ST_ = null;
   WC_ = void 0;
+  WCH_ = null;
   REQ_ = false;
   return ContentService.createTextOutput(JSON.stringify(res)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -2069,12 +2112,21 @@ function azRefund_(f, d, st) {
     refId: o.id,
     refHoken: o.hoken
   };
+  const wBack = wellnessOn(st) && o.wNo && r.pay.jihi === "Wellness";
   if (copay) {
     r.amt.hoken = copay;
-    r.pay.hoken = "現金";
+    r.pay.hoken = wBack ? "Wellness" : "現金";
   }
+  r.wNo = wBack ? o.wNo : "";
   ensureVH();
   sheet(SH.V).appendRow(visitToRow(r, now, now));
+  if (wBack) {
+    const e = wEffect_(r);
+    if (e) try {
+      wApply_(r.wNo, e, "預り金の返金", r.id, o.date + " に預かった分");
+    } catch (er) {
+    }
+  }
   const s = sheet(SH.V);
   s.getRange(s.getLastRow(), VH.indexOf("患者番号") + 1).setNumberFormat("@").setValue(r.pid);
   azSet_(f, { "預り金の精算": "返金済", "精算日": date, "保険": hoken });
@@ -2115,6 +2167,13 @@ function azReopen_(id, henkin, st) {
         h = rowToVisit(Vs.rows[j]);
         Vs.s.getRange(Vs.first + j, VH.indexOf("削除") + 1).setValue("TRUE");
         Vs.s.getRange(Vs.first + j, VH.indexOf("更新日時") + 1).setValue(nowStr());
+        if (h.wNo && wellnessOn(st)) {
+          const e = wEffect_(h);
+          if (e) try {
+            wApply_(h.wNo, -e, "取り消し（返金を取り消した）", h.id, f.v.date + " に預かった分");
+          } catch (er) {
+          }
+        }
       }
     }
     azSet_(f, { "預り金の精算": "", "精算日": "", "保険": h && h.refHoken || "自費診療" });
@@ -2909,6 +2968,26 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   let selId = null, k = null;
   let goNext = false;
   async function call(action, data) {
+    const r = await callRaw(action, data);
+    try {
+      wChangedApply(r);
+    } catch (e) {
+    }
+    return r;
+  }
+  function wChangedApply(r) {
+    if (!r || !r.wChanged) return;
+    let n = 0;
+    Object.keys(r.wChanged).forEach((p) => {
+      const h = byPid.get(p);
+      if (h) {
+        h.wbal = r.wChanged[p];
+        n++;
+      }
+    });
+    if (n) saveCust();
+  }
+  async function callRaw(action, data) {
     if (window.SB) return window.SB.call(action, data);
     const ac = typeof AbortController === "function" ? new AbortController() : null, tm = ac ? setTimeout(() => ac.abort(), 6e4) : 0;
     let res;
@@ -3380,7 +3459,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     el.hidden = false;
     const fam = h && c && h.pid !== c.pid ? "（".concat(k.wHolder ? "選び直した方" : "家族カード", "・代表：").concat(esc(h.name), " 様）") : "";
     const nxt = w.diff ? "　→ ".concat(w.saved ? "直した内容で確定すると" : "この会計のあと", ' <b class="').concat(w.after < 0 ? "warn" : "", '">').concat(yen(w.after), "</b>") : w.saved && w.eff ? '　<span class="note">（この会計の分を含む）</span>' : "";
-    el.innerHTML = "<div><b>Wellness残金</b> ".concat(h ? yen(w.bal) + fam : '<span class="warn">残金を記録する方がいません（患者番号を確認してください）</span>').concat(nxt, "</div>") + (w.after < 0 && w.diff < 0 ? '<div class="warn">残金が足りません（'.concat(yen(-w.after), " 不足）。このまま確定するとマイナスで記録します。</div>") : "") + (wEdit ? '<div class="row" style="margin-top:6px;align-items:center"><label class="fld" for="wHolderIn" style="margin:0">今回使うカードの方の患者番号</label><input id="wHolderIn" class="pid num" type="text" inputmode="numeric" value="'.concat(esc(k.wHolder || ""), '" style="max-width:160px"><button type="button" id="wHolderOk">決定</button><button type="button" id="wHolderClr">元に戻す</button></div>') : '<button type="button" class="mini" id="wHolderEdit">別の方のカードで払う</button>'.concat(k.wHolder ? ' <button type="button" class="mini" id="wHolderClr">元のカードに戻す</button>' : ""));
+    el.innerHTML = "<div><b>Wellness残金</b> ".concat(h ? yen(w.bal) + fam : '<span class="warn">残金を記録する方がいません（患者番号を確認してください）</span>').concat(nxt, "</div>") + (h && !hasCard(h) && w.diff < 0 ? '<div class="warn">'.concat(esc(h.name), " 様はWellnessカードの残金が登録されていません。家族やほかの方のカードで払うときは「別の方のカードで払う」から選んでください（このまま確定すると、").concat(esc(h.name), " 様の残金を ").concat(yen(w.after), " で記録します）。</div>") : w.after < 0 && w.diff < 0 ? '<div class="warn">残金が足りません（'.concat(yen(-w.after), " 不足）。このまま確定するとマイナスで記録します。</div>") : "") + (wEdit ? '<div class="row" style="margin-top:6px;align-items:center"><label class="fld" for="wHolderIn" style="margin:0">今回使うカードの方の患者番号</label><input id="wHolderIn" class="pid num" type="text" inputmode="numeric" value="'.concat(esc(k.wHolder || ""), '" style="max-width:160px"><button type="button" id="wHolderOk">決定</button><button type="button" id="wHolderClr">元に戻す</button></div>') : '<button type="button" class="mini" id="wHolderEdit">別の方のカードで払う</button>'.concat(k.wHolder ? ' <button type="button" class="mini" id="wHolderClr">元のカードに戻す</button>' : ""));
     if (sm) {
       if (!h || !w.diff && !hasCard(h)) {
         sm.hidden = true;
@@ -3412,14 +3491,19 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       wEdit = false;
       drawWel();
     } else if (b.id === "wHolderOk") {
-      const p = normPid($("wHolderIn").value);
-      const h = p && byPid.get(p);
+      const inp = $("wHolderIn"), p = normPid(inp.value), h0 = p && byPid.get(p), h = h0 && h0.wown ? byPid.get(normPid(h0.wown)) || h0 : h0;
+      inp.setCustomValidity("");
       if (!h) {
-        $("wHolderIn").setCustomValidity("この番号の方が見つかりません");
-        $("wHolderIn").reportValidity();
+        inp.setCustomValidity("この番号の方が見つかりません");
+        inp.reportValidity();
         return;
       }
-      k.wHolder = p;
+      if (!hasCard(h) && !(+(k.amt || {}).card > 0)) {
+        inp.setCustomValidity("この方はWellnessカードの残金が登録されていません");
+        inp.reportValidity();
+        return;
+      }
+      k.wHolder = h.pid;
       wEdit = false;
       drawWel();
     }
