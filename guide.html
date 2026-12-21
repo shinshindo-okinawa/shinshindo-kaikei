@@ -111,7 +111,7 @@ mark{background:var(--yel);color:#101418;padding:0 4px;border-radius:4px}
 .scroll{overflow-x:auto;scrollbar-width:none}
 </style>
 <nav id="nav"><div class="scroll">
-<a href="#flow">1日の流れ</a><a href="#start">業務スタート前</a><a href="#uketsuke">受付</a><a href="#kaikei">会計</a><a href="#kiroku">本日の記録</a><a href="#kakunin">入力の確認</a><a href="#shime">締め</a><a href="#help">こんなときは</a><a href="#practice">練習</a><a href="#trouble">困ったとき</a><a href="#solved">解決したこと</a>
+<a href="#flow">1日の流れ</a><a href="#start">業務スタート前</a><a href="#uketsuke">受付</a><a href="#kaikei">会計</a><a href="#kiroku">本日の記録</a><a href="#wellness">Wellness</a><a href="#kakunin">入力の確認</a><a href="#shime">締め</a><a href="#help">こんなときは</a><a href="#practice">練習</a><a href="#trouble">困ったとき</a><a href="#solved">解決したこと</a>
 </div></nav>
 
 <style>
@@ -345,6 +345,25 @@ ul.pt li{margin-bottom:8px}
 .chk span{grid-column:2;font-size:15.5px}
 .adm{margin-top:18px;font-size:15px;color:var(--sub)}
 </style>
+<section class="band alt" id="wellness">
+<div class="two">
+<div>
+<h2>Wellnessカードの残金</h2>
+<p class="lead">会計でWellnessカードを使う・買うと、残金がマスタの「Wellness残金」に自動で増減し、履歴（管理者確認_Wellness履歴）に残ります。会計画面の上と右側に「会計後の残金」が出ます。</p>
+<p>家族カードは、マスタの「Wellness共有（代表者の患者番号）」に代表者の番号が入っている方です。家族の方の利用・購入は代表者の残金から増減します。</p>
+</div>
+<div>
+<ul class="pt">
+<li><b>残金がまだ登録されていない方</b>：Wellnessで払う・カードを買うと入力欄が出ます。カルテに書いてある残金（今日の会計の前）を入れて <span class="ub">決定</span>。初めてカードを買う方は <span class="ub">初めてのカード（0円から）</span>。入れるまで確定できません。</li>
+<li><b>カルテが手元にないとき</b>：<span class="ub">あとで入れる</span> で確定できます。「締め」タブの「確認待ち」にカルテの残金を入れて <span class="ub">登録</span> すると、その日からの利用を差し引いた残金になります（引き算はいりません）。</li>
+<li><b>家族カードで払う・ほかの方のカードで払う</b>：<span class="ub">別の方のカードで払う</span> に、カードに書いてある代表者の患者番号を入れて <span class="ub">決定</span>。</li>
+<li><b>家族カードの方がカードを買う</b>：カード購入の欄で <span class="ub">代表者のカードに足す</span> か <span class="ub">ご本人のカードを新しく作る</span> を選びます。本人のカードを作ると家族カードから外れます（代表者の残金はそのまま）。</li>
+<li><b>払い戻しなど</b>：マスタの「Wellness残金」を直接書き換えます。次の会計か締めで「手で変更」として履歴に残ります。理由は履歴の「メモ」に書き足してください。</li>
+</ul>
+</div>
+</div>
+</section>
+
 <section class="band" id="kakunin" style="border-top:1px solid var(--line)">
 <div class="two">
 <div>
@@ -507,6 +526,9 @@ const help=[
 {k:"受付",t:"前の日の分を入れ忘れた",d:"画面の上の日付をその日に変えて、受付・会計する。終わったら日付を今日に戻す"},
 {k:"直す",t:"受付で来院区分（新患・既存・再患）や保険（健康保険・自賠責・労災・自費診療）を間違えた",d:"会計の画面の「来院区分・保険を直す」で選び直し、「会計を確定する」。会計済みなら本日の記録の「直す」から同じように直せる。レセコンに入れたあとなら、レセコンも直して「レセコン」をもう一度押す"},
 {k:"直す",t:"会計の金額や支払い方法を間違えた",d:"本日の記録の「直す」→ 直して「会計を確定する」。レセコンに入れたあとなら、レセコンも直して「レセコン」をもう一度押す"},
+{k:"支払い",t:"Wellnessカードの残金がまだ登録されていない方が使う",d:"会計の入力欄にカルテの残金（今日の会計の前）を入れて「決定」。カルテがなければ「あとで入れる」→ 締めタブの「確認待ち」で入れる"},
+{k:"支払い",t:"家族カードで払う",d:"会計の「別の方のカードで払う」に、カードに書いてある代表者の患者番号を入れる"},
+{k:"支払い",t:"家族カードの方が自分のカードを作りたい",d:"カード購入の欄で「ご本人のカードを新しく作る」を選んで確定"},
 {k:"受付",t:"レセコン・リピクルに入れ忘れた日がないか確かめたい",d:"「入力の確認」タブのカレンダーで赤い日を押す → まだの記録だけが出る"},
 {k:"受付",t:"レセコン・リピクルに入れ終わった",d:"本日の記録の、その記録の「レセコン」「リピクル」を押す（緑の ✓ 済になる）"},
 {k:"直す",t:"間違えて受付した",d:"会計の画面の「受付を取り消す」。会計済みなら「直す」→「この記録を消す」"},

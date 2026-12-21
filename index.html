@@ -1171,13 +1171,15 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   };
   let wEdit = false;
   function wCalc() {
-    const c = cById(k.cid) || (k.pid ? byPid.get(normPid(k.pid)) : null), h = wHolderOf(c || { pid: k.pid }, k.wHolder), eff = wEffect(k);
+    const c0 = cById(k.cid) || (k.pid ? byPid.get(normPid(k.pid)) : null);
+    const famBuy = !!(c0 && c0.wown && !k.wHolder && +(k.amt || {}).card > 0), own = famBuy && k.wOwn === true;
+    const c = c0, h = own ? c0 : wHolderOf(c || { pid: k.pid }, k.wHolder), eff = wEffect(k);
     const orig = rows.find((x) => x.id === k.id), saved = !!(orig && orig.status === "会計済" && !orig._pending);
     const prevNo = saved && orig.wNo ? normPid(orig.wNo) : "", prevEff = prevNo ? wEffect(orig) : 0;
     const diff = h && prevNo && h.pid === prevNo ? eff - prevEff : eff;
-    const need = !!(h && !hasCard(h) && diff), st = need ? k.wStart : void 0;
-    const bal = hasCard(h) ? +h.wbal : typeof st === "number" ? st : 0;
-    return { c, h, eff, diff, bal, after: bal + diff, saved, need, st, card: +(k.amt || {}).card > 0 ? +k.amt.card : 0, use: (+(k.amt || {}).card > 0 ? +k.amt.card : 0) - eff };
+    const need = !!(h && !own && !hasCard(h) && diff), st = need ? k.wStart : void 0;
+    const bal = own ? 0 : hasCard(h) ? +h.wbal : typeof st === "number" ? st : 0;
+    return { c, h, eff, diff, bal, after: bal + diff, saved, need, st, famBuy, own, card: +(k.amt || {}).card > 0 ? +k.amt.card : 0, use: (+(k.amt || {}).card > 0 ? +k.amt.card : 0) - eff };
   }
   function drawWel() {
     const el = $("k-wel"), sm = $("k-wSum");
@@ -1194,9 +1196,9 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       return;
     }
     el.hidden = false;
-    const fam = h && c && h.pid !== c.pid ? "（".concat(k.wHolder ? "選び直した方" : "家族カード", "・代表：").concat(esc(pnName(h.pid, h.name)), "）") : "";
-    const nxt = w.need && w.st === void 0 ? "" : w.diff ? "　→ ".concat(w.saved ? "直した内容で確定すると" : "この会計のあと", ' <b class="').concat(w.after < 0 ? "warn" : "", '">').concat(yen(w.after), "</b>").concat(w.st === "later" ? "（仮・カルテの残金を入れると直ります）" : "") : w.saved && w.eff ? '　<span class="note">（この会計の分を含む）</span>' : "";
-    el.innerHTML = "<div><b>Wellness残金</b> ".concat(h && w.need ? (typeof w.st === "number" ? yen(w.bal) + "（カルテの残金）" : '<span class="warn">まだ登録されていません</span>') + fam : h ? yen(w.bal) + fam : '<span class="warn">残金を記録する方がいません（患者番号を確認してください）</span>').concat(nxt, "</div>") + (w.need ? wStartHtml(w) : w.after < 0 && w.diff < 0 ? '<div class="warn">残金が足りません（'.concat(yen(-w.after), " 不足）。このまま確定するとマイナスで記録します。</div>") : "") + (wEdit ? '<div class="row" style="margin-top:6px;align-items:center"><label class="fld" for="wHolderIn" style="margin:0">今回使うカードの方の患者番号</label><input id="wHolderIn" class="pid num" type="text" inputmode="numeric" value="'.concat(esc(k.wHolder || ""), '" style="max-width:160px"><button type="button" id="wHolderOk">決定</button><button type="button" id="wHolderClr">元に戻す</button></div>') : '<button type="button" class="mini" id="wHolderEdit">別の方のカードで払う</button>'.concat(k.wHolder ? ' <button type="button" class="mini" id="wHolderClr">元のカードに戻す</button>' : ""));
+    const fam = w.own ? "（ご本人の新しいカード）" : h && c && h.pid !== c.pid ? "（".concat(k.wHolder ? "選び直した方" : "家族カード", "・代表：").concat(esc(pnName(h.pid, h.name)), "）") : "";
+    const nxt = w.need && w.st === void 0 || w.famBuy && k.wOwn === void 0 ? "" : w.diff ? "　→ ".concat(w.saved ? "直した内容で確定すると" : "この会計のあと", ' <b class="').concat(w.after < 0 ? "warn" : "", '">').concat(yen(w.after), "</b>").concat(w.st === "later" ? "（仮・カルテの残金を入れると直ります）" : "") : w.saved && w.eff ? '　<span class="note">（この会計の分を含む）</span>' : "";
+    el.innerHTML = "<div><b>Wellness残金</b> ".concat(h && w.need ? (typeof w.st === "number" ? yen(w.bal) + "（カルテの残金）" : '<span class="warn">まだ登録されていません</span>') + fam : h ? yen(w.bal) + fam : '<span class="warn">残金を記録する方がいません（患者番号を確認してください）</span>').concat(nxt, "</div>") + (w.famBuy && k.wOwn === void 0 ? '<div class="warn" style="margin-top:6px">家族カードの方のカード購入です。下の「Wellnessカード購入」の欄で、どちらのカードにするかを選んでください。</div>' : "") + (w.need ? wStartHtml(w) : w.after < 0 && w.diff < 0 ? '<div class="warn">残金が足りません（'.concat(yen(-w.after), " 不足）。このまま確定するとマイナスで記録します。").concat(!k.wHolder ? "家族カードで払うときは「別の方のカードで払う」に、カードに書いてある代表者の番号を入れてください。" : "", "</div>") : "") + (wEdit ? '<div class="row" style="margin-top:6px;align-items:center"><label class="fld" for="wHolderIn" style="margin:0">今回使うカードの患者番号（家族カードは、カードに書いてある代表者の番号）</label><input id="wHolderIn" class="pid num" type="text" inputmode="numeric" value="'.concat(esc(k.wHolder || ""), '" style="max-width:160px"><button type="button" id="wHolderOk">決定</button><button type="button" id="wHolderClr">元に戻す</button></div>') : '<button type="button" class="mini" id="wHolderEdit">別の方のカードで払う</button>'.concat(k.wHolder ? ' <button type="button" class="mini" id="wHolderClr">元のカードに戻す</button>' : ""));
     if (sm) {
       if (!h || !w.diff && !hasCard(h)) {
         sm.hidden = true;
@@ -1205,13 +1207,13 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         const rowsH = [];
         if (!w.diff) rowsH.push('<div class="wsr"><span>Wellness残金'.concat(w.saved && w.eff ? "（この会計を含む）" : "", "</span><b>").concat(yen(w.bal), "</b></div>"));
         else {
-          rowsH.push('<div class="wsr"><span>'.concat(w.need && typeof w.st === "number" ? "カルテの残金" : "今の残金", "</span><span>").concat(w.need && typeof w.st !== "number" ? w.st === "later" ? "あとで入れる" : "未登録" : yen(w.bal), "</span></div>"));
+          rowsH.push('<div class="wsr"><span>'.concat(w.own ? "新しいカード" : w.need && typeof w.st === "number" ? "カルテの残金" : "今の残金", "</span><span>").concat(w.need && typeof w.st !== "number" ? w.st === "later" ? "あとで入れる" : "未登録" : yen(w.bal), "</span></div>"));
           if (w.saved) rowsH.push('<div class="wsr"><span>直した分</span><span>'.concat(w.diff > 0 ? "＋" : "−").concat(yen(Math.abs(w.diff)), "</span></div>"));
           else {
             if (w.card) rowsH.push('<div class="wsr"><span>カード購入</span><span>＋'.concat(yen(w.card), "</span></div>"));
             if (w.use) rowsH.push('<div class="wsr"><span>Wellnessで払う</span><span>−'.concat(yen(w.use), "</span></div>"));
           }
-          rowsH.push(w.need && w.st === void 0 ? '<div class="wsr wsa"><span>会計後の残金</span><b class="warn">カルテの残金を入れてください</b></div>' : '<div class="wsr wsa"><span>会計後の残金'.concat(w.st === "later" ? "（仮）" : "", '</span><b class="').concat(w.after < 0 && w.st !== "later" ? "warn" : "", '">').concat(yen(w.after), "</b></div>"));
+          rowsH.push(w.famBuy && k.wOwn === void 0 ? '<div class="wsr wsa"><span>会計後の残金</span><b class="warn">カードの購入先を選んでください</b></div>' : w.need && w.st === void 0 ? '<div class="wsr wsa"><span>会計後の残金</span><b class="warn">カルテの残金を入れてください</b></div>' : '<div class="wsr wsa"><span>会計後の残金'.concat(w.st === "later" ? "（仮）" : "", '</span><b class="').concat(w.after < 0 && w.st !== "later" ? "warn" : "", '">').concat(yen(w.after), "</b></div>"));
         }
         sm.innerHTML = '<div class="wst">Wellnessカード'.concat(fam ? '<br><span class="note">' + fam.replace(/[（）]/g, "") + "</span>" : "", "</div>") + rowsH.join("");
       }
@@ -1277,15 +1279,34 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     if (w.st === "later") return '<div class="wstart ok">カルテの残金は<b>あとで入れる</b>（「締め」タブの「確認待ち」に出ます。入れると今日の分を差し引いて直ります） <button type="button" class="mini" id="wStartRedo">今入れる</button></div>';
     return '<div class="wstart"><div><b>'.concat(nm, " 様のWellnessカードの残金がまだ登録されていません。</b>カルテに書いてある残金（今日の会計の前）を入れてください。</div>") + '<div class="row" style="margin-top:8px;align-items:center;gap:8px"><input id="wStartIn" class="num" type="text" inputmode="numeric" autocomplete="off" placeholder="例：12000" aria-label="カルテの残金（円）" style="max-width:180px"><span>円</span><button type="button" id="wStartOk">決定</button>' + "".concat(w.card ? '<button type="button" id="wStartZero">初めてのカード（0円から）</button>' : "", '<button type="button" id="wStartLater">あとで入れる</button></div></div>');
   }
+  function wOwnChoiceHtml() {
+    let w;
+    try {
+      if (!wOn || !k || isS(k)) return "";
+      w = wCalc();
+    } catch (e) {
+      return "";
+    }
+    if (!w.famBuy) return "";
+    const c = w.c, rp = byPid.get(normPid(c.wown));
+    return '<div class="wstart '.concat(k.wOwn === void 0 ? "" : "ok", '" style="margin-top:10px"><div><b>').concat(esc(pnName(c.pid, c.name)), "は家族カード（代表：").concat(esc(pnName(c.wown, rp ? rp.name : "")), "）の方です。</b>今回買うカードはどちらにしますか？</div>") + '<div class="row chips" style="margin-top:8px"><button type="button" data-wown="0" class="'.concat(k.wOwn === false ? "on" : "", '" aria-pressed="').concat(k.wOwn === false, '">代表者のカードに足す</button><button type="button" data-wown="1" class="').concat(k.wOwn === true ? "on" : "", '" aria-pressed="').concat(k.wOwn === true, '">ご本人のカードを新しく作る</button></div>') + (k.wOwn === true ? '<p class="note" style="margin:6px 0 0">ご本人のカードを0円から作り、この購入分を入れます。確定すると家族カードから外れます（代表者の残金はそのまま。家族カードで払いたいときは「別の方のカードで払う」で代表者を選べます）。</p>' : "") + "</div>";
+  }
   function wStartMissing() {
     try {
       if (!wOn || !k || isS(k)) return false;
       const w = wCalc();
-      return w.need && w.st === void 0;
+      return w.need && w.st === void 0 || w.famBuy && k.wOwn === void 0;
     } catch (e) {
       return false;
     }
   }
+  const wFamMissing = () => {
+    try {
+      return !!(wOn && k && !isS(k) && wCalc().famBuy && k.wOwn === void 0);
+    } catch (e) {
+      return false;
+    }
+  };
   const lastCache = {};
   function needLast(cid, pid, d, ex, redraw) {
     if (String(cid || "").startsWith("tmp-")) cid = "";
@@ -1689,7 +1710,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     }).join("");
     $("tBrk").innerHTML = S ? '<div class="note">金額の入力はありません</div>' : items ? items + "<hr>" + Object.entries(by).map(([p, a]) => "<div><b>".concat(p, '</b><b class="num">').concat(yen(a), "</b></div>")).join("") : '<div class="note">金額のボタンを押すと、ここに内訳が出ます</div>';
     drawKKubun();
-    $("k-check").innerHTML = [k.staff || B ? "" : "担当を選んでください", B && !(+k.amt.buppan || +k.amt.card) ? "物販・テープかWellnessカード購入の金額を入れてください" : "", S && !k.after ? "相談のあとを選んでください" : "", padKey ? "数字キーの「決定」を押してください" : "", kKubMissing(), wStartMissing() ? "Wellnessカードの残金（カルテ）を入れるか「あとで入れる」を押してください" : ""].filter(Boolean).map((t2) => "<div>・".concat(t2, "</div>")).join("");
+    $("k-check").innerHTML = [k.staff || B ? "" : "担当を選んでください", B && !(+k.amt.buppan || +k.amt.card) ? "物販・テープかWellnessカード購入の金額を入れてください" : "", S && !k.after ? "相談のあとを選んでください" : "", padKey ? "数字キーの「決定」を押してください" : "", kKubMissing(), wFamMissing() ? "家族カードの方のカード購入：「代表者のカードに足す」か「ご本人のカードを新しく作る」を選んでください" : wStartMissing() ? "Wellnessカードの残金（カルテ）を入れるか「あとで入れる」を押してください" : ""].filter(Boolean).map((t2) => "<div>・".concat(t2, "</div>")).join("");
     $("tLabel").textContent = S ? "無料相談のみ（会計なし）" : B ? "合計（購入のみ）" : "合計";
     $("k-save").textContent = k.status === "会計済" ? "会計の修正を保存する" : S ? "相談を確定する" : B ? "購入の会計を確定する" : "会計を確定する";
     $("k-cancel").textContent = cancelArm ? "本当に取り消す" : k.status === "会計済" ? "この記録を消す" : "受付を取り消す";
@@ -1745,7 +1766,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
           spHtml = '<div class="kenbox"><div class="ahead"><span class="alabel">2つ目の支払い方法</span><button type="button" class="aclr" data-spclr="1">分けるのをやめる</button></div>\n    <div class="row pay" role="group" aria-label="'.concat(l, 'の2つ目の支払い方法">').concat(others.map((p) => '<button type="button" data-spp="'.concat(p, '" class="').concat(sp && sp.pay === p ? "on" : "", '">').concat(p, "</button>")).join(""), '</div>\n    <div class="paylabel" style="margin-top:8px">2つ目で払う金額</div><div class="presets" style="--n:').concat(Math.min(sps.length + 1, 8), '">').concat(sps.map((p) => '<button type="button" class="pre'.concat(sa === p ? " on" : "", '" data-spa="').concat(p, '">').concat(yen(p), "</button>")).join(""), '<button type="button" class="pre other').concat(spPad || sa && !sps.includes(sa) ? " on" : "", '" data-sppad="1">その他</button></div>\n    ').concat(spPad ? padHtml : "", '<p class="note kenrest">').concat(!sp || !sp.pay ? "2つ目の支払い方法を選んでください" : !sa ? "2つ目で払う金額を選んでください" : "".concat(esc(k.pay[key]), ' <b class="num">').concat(yen(net - sa), "</b> ＋ ").concat(esc(sp.pay), ' <b class="num">').concat(yen(sa), "</b> ＝ ").concat(yen(net)), "</p></div>");
         }
       }
-      return '<div class="arow'.concat(a ? " has" : "", '" data-k="').concat(key, '">\n   <div class="ahead"><span class="alabel">').concat(l, '</span><span class="aval num">').concat(a ? yen(a) : "—", "</span>").concat(a ? '<button type="button" class="aclr" data-clr="1" aria-label="'.concat(l, 'を消す">消す</button>') : "", '</div>\n   <div class="presets').concat(ps.length ? "" : " solo", '" style="--n:').concat(ps.length + 1, '">').concat(ps.map((p) => '<button type="button" class="pre'.concat(a === p ? " on" : "", '" data-p="').concat(p, '">').concat(yen(p), "</button>")).join(""), '<button type="button" class="pre other').concat(isPad || a && !ps.includes(a) ? " on" : "", '" data-pad="1">').concat(ps.length ? "その他" : "金額を入力", "</button></div>\n   ").concat(isPad ? padHtml : "", "\n   ").concat(kenHtml, "\n   ").concat(payHtml, "\n   ").concat(spHtml, "\n   ").concat(key === "jihi" && a && (hk === "自費診療" || hk === "自賠責") && !B && !S && (k.azState || !sp) ? '<div class="azopt">'.concat(k.azState ? '<span class="note">'.concat(esc(k.azReason || ""), "の預り金：").concat(esc(k.azState), "（").concat(fmtMD(k.azDate), "）</span>") : '<button type="button" class="azbtn'.concat(k.azukari ? " on" : "", '" data-az="1" aria-pressed="').concat(k.azukari ? "true" : "false", '">').concat(k.azukari ? "✓ " : "").concat(hk === "自賠責" ? "自賠責の確認待ち（預り金）" : "保険証忘れ（預り金）", '</button><span class="note">').concat(hk === "自賠責" ? "保険会社の確認がとれたら、次の会計か「締め」タブで返金します" : "保険証を持ってきたら、その日の会計で精算します", "</span>"), "</div>") : "", "\n   ").concat(key === "card" && a ? '<div class="row chips" style="margin-top:8px"><span class="note" style="align-self:center">購入</span>'.concat(["新規", "再購入"].map((t) => '<button type="button" data-ct="'.concat(t, '" class="').concat(k.cardType === t ? "on" : "", '">').concat(t, "</button>")).join(""), "</div>") : "", "\n  </div>");
+      return '<div class="arow'.concat(a ? " has" : "", '" data-k="').concat(key, '">\n   <div class="ahead"><span class="alabel">').concat(l, '</span><span class="aval num">').concat(a ? yen(a) : "—", "</span>").concat(a ? '<button type="button" class="aclr" data-clr="1" aria-label="'.concat(l, 'を消す">消す</button>') : "", '</div>\n   <div class="presets').concat(ps.length ? "" : " solo", '" style="--n:').concat(ps.length + 1, '">').concat(ps.map((p) => '<button type="button" class="pre'.concat(a === p ? " on" : "", '" data-p="').concat(p, '">').concat(yen(p), "</button>")).join(""), '<button type="button" class="pre other').concat(isPad || a && !ps.includes(a) ? " on" : "", '" data-pad="1">').concat(ps.length ? "その他" : "金額を入力", "</button></div>\n   ").concat(isPad ? padHtml : "", "\n   ").concat(kenHtml, "\n   ").concat(payHtml, "\n   ").concat(spHtml, "\n   ").concat(key === "jihi" && a && (hk === "自費診療" || hk === "自賠責") && !B && !S && (k.azState || !sp) ? '<div class="azopt">'.concat(k.azState ? '<span class="note">'.concat(esc(k.azReason || ""), "の預り金：").concat(esc(k.azState), "（").concat(fmtMD(k.azDate), "）</span>") : '<button type="button" class="azbtn'.concat(k.azukari ? " on" : "", '" data-az="1" aria-pressed="').concat(k.azukari ? "true" : "false", '">').concat(k.azukari ? "✓ " : "").concat(hk === "自賠責" ? "自賠責の確認待ち（預り金）" : "保険証忘れ（預り金）", '</button><span class="note">').concat(hk === "自賠責" ? "保険会社の確認がとれたら、次の会計か「締め」タブで返金します" : "保険証を持ってきたら、その日の会計で精算します", "</span>"), "</div>") : "", "\n   ").concat(key === "card" && a ? wOwnChoiceHtml() : "").concat(key === "card" && a ? '<div class="row chips" style="margin-top:8px"><span class="note" style="align-self:center">購入</span>'.concat(["新規", "再購入"].map((t) => '<button type="button" data-ct="'.concat(t, '" class="').concat(k.cardType === t ? "on" : "", '">').concat(t, "</button>")).join(""), "</div>") : "", "\n  </div>");
     }).join("") + (closed.length ? '<div class="addrow">'.concat(closed.map((key) => '<button type="button" data-open="'.concat(key, '">＋ ').concat(ITEMS.find((x) => x[0] === key)[1], "</button>")).join(""), "</div>") : "");
   }
   $("amts").addEventListener("click", (e) => {
@@ -1881,6 +1902,9 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       k.pay[key] = b.dataset.pay;
     } else if (b.dataset.ct) {
       k.cardType = b.dataset.ct;
+    } else if (b.dataset.wown) {
+      k.wOwn = b.dataset.wown === "1";
+      k.cardType = k.wOwn ? "新規" : "再購入";
     } else if (b.dataset.key) {
       const x = b.dataset.key;
       if (x === "←") padVal = padVal.slice(0, -1);
@@ -1962,6 +1986,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       const km = kKubMissing();
       if (km) return warn(km);
     }
+    if (wFamMissing()) return warn("家族カードの方のカード購入です。「代表者のカードに足す」か「ご本人のカードを新しく作る」を選んでください");
     if (wStartMissing()) return warn("Wellnessカードの残金がまだ登録されていません。カルテの残金（今日の会計の前）を入れて「決定」を押すか、「あとで入れる」を押してください");
     const amt = {};
     AMT.forEach((key) => {
@@ -1989,6 +2014,21 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const v = { ...k, amt, ken, split, status: "会計済", kaikeiTime: k.kaikeiTime || hm() };
     delete v._kubOrig;
     delete v._hkOrig;
+    {
+      let ow = false;
+      try {
+        ow = wOn && wCalc().own;
+      } catch (e) {
+      }
+      if (ow) {
+        v.wOwn = true;
+        const c = byPid.get(normPid(k.pid));
+        if (c) {
+          c.wown = "";
+          saveCust();
+        }
+      } else delete v.wOwn;
+    }
     if (!S && !B && !isH(k) && kKubChanged()) {
       if (v.kubun !== "新患") {
         v.newR = "";
