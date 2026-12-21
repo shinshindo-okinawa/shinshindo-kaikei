@@ -4026,6 +4026,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const c = JSON.parse(JSON.stringify(r));
     k = Object.assign({ amt: {}, pay: {}, chk: {}, cardType: "新規" }, c);
     k._kubOrig = k.kubun;
+    k._hkOrig = k.hoken;
     kKubOpen = false;
     AMT.forEach((key) => {
       if (!k.pay[key]) k.pay[key] = "現金";
@@ -4038,13 +4039,14 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     show("kai");
   }
   let kKubOpen = false;
-  const kKubChanged = () => !!k && k.kubun !== k._kubOrig;
+  const kKubChanged = () => !!k && k.kubun !== k._kubOrig, kHkChanged = () => !!k && (k.hoken || "") !== (k._hkOrig || "");
   function kKubMissing() {
-    if (!k || isS(k) || isB(k) || isH(k) || !(kKubChanged() || kKubOpen)) return "";
+    if (!k || isS(k) || isB(k) || isH(k) || !(kKubChanged() || kHkChanged() || kKubOpen)) return "";
     if (k.kubun === "新患" && !k.newR) return "新患の来院理由を選んでください（来院区分を直す）";
     if (k.kubun === "新患" && !k.sex && kKubChanged()) return "新患の方の性別を選んでください（来院区分を直す）";
     if (k.kubun === "新患" && k.birth && !parseBirth(k.birth)) return "生年月日が正しくありません。数字8桁で入れてください（例：19800115）。あとで入れる場合は空欄のままで大丈夫です";
     if (k.kubun === "再患" && !k.reR) return "再患の来院理由を選んでください（来院区分を直す）";
+    if (kHkChanged() && k.hoken === "自費診療" && +k.amt.hoken) return "自費診療にしたので、自己負担金（".concat(yen(+k.amt.hoken), "）を消すか、保険を「健康保険」に戻してください");
     return "";
   }
   function drawKKubun() {
@@ -4055,13 +4057,18 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       return;
     }
     if (!kKubOpen) {
-      el.innerHTML = '<button type="button" id="kkOpen" class="kkopen">来院区分を直す<small>今：'.concat(esc(k.kubun || "—")).concat(kKubChanged() ? "（受付では " + esc(k._kubOrig || "—") + "）" : "", "</small></button>");
+      el.innerHTML = '<button type="button" id="kkOpen" class="kkopen">来院区分・保険を直す<small>今：'.concat(esc(k.kubun || "—"), "・").concat(esc(k.hoken || "—")).concat(kKubChanged() || kHkChanged() ? "（受付では " + esc(k._kubOrig || "—") + "・" + esc(k._hkOrig || "—") + "）" : "", "</small></button>");
       return;
     }
     const kn = k.pid ? byPid.get(normPid(k.pid)) : null;
     const kw = kn && kn.src !== "T" && k.kubun === "新患" && !(kn.pending && kn.src === "M") ? "患者番号 ".concat(esc(k.pid), " は").concat(kn.src === "L" ? "台帳" : "マスタ", "に登録があります。新患ではなく「既存」か「再患」ではありませんか？") : "";
-    el.innerHTML = '<div class="kkbox"><div class="kkh"><b>来院区分を直す</b><span class="note">'.concat(kKubChanged() ? "受付では「".concat(esc(k._kubOrig || "—"), "」でした。") : "", '「会計を確定する」で保存されます</span><button type="button" id="kkClose">閉じる</button></div>') + '<div class="row chips" id="kkKubun" role="group" aria-label="来院区分"></div>' + (k.kubun === "新患" ? '<div class="sub"><p>新患の来院理由（あてはまるものをすべて選ぶ）</p><div class="row chips" id="kkNewR"></div><div class="checks" style="margin-top:8px"><button type="button" id="kkWeb" class="'.concat(k.web ? "on" : "", '" aria-pressed="').concat(!!k.web, '">WEB予約での来院</button></div>') + '<div class="row" style="gap:18px;margin-top:10px;align-items:flex-start;flex-wrap:wrap"><div><label class="fld" for="kkBirth">生年月日（数字8桁・あとからでも可）</label><input type="text" id="kkBirth" inputmode="numeric" autocomplete="off" placeholder="例：19800115" style="width:220px" value="'.concat(esc(k.birth || ""), '"></div><div><label class="fld">性別（必須）</label><div class="row chips" id="kkSex"></div></div></div></div>') : "") + (k.kubun === "再患" ? '<div class="sub"><p>再患の来院理由（あてはまるものをすべて選ぶ）</p><div class="row chips" id="kkReR"></div></div>' : "") + (kw ? '<p class="warn" style="margin:8px 0 0">'.concat(kw, "</p>") : "") + "</div>";
+    el.innerHTML = '<div class="kkbox"><div class="kkh"><b>来院区分・保険を直す</b><span class="note">'.concat(kKubChanged() || kHkChanged() ? "受付では「".concat(esc(k._kubOrig || "—"), "・").concat(esc(k._hkOrig || "—"), "」でした。") : "", '「会計を確定する」で保存されます</span><button type="button" id="kkClose">閉じる</button></div>') + '<div class="row chips" id="kkKubun" role="group" aria-label="来院区分"></div>' + (k.kubun === "新患" ? '<div class="sub"><p>新患の来院理由（あてはまるものをすべて選ぶ）</p><div class="row chips" id="kkNewR"></div><div class="checks" style="margin-top:8px"><button type="button" id="kkWeb" class="'.concat(k.web ? "on" : "", '" aria-pressed="').concat(!!k.web, '">WEB予約での来院</button></div>') + '<div class="row" style="gap:18px;margin-top:10px;align-items:flex-start;flex-wrap:wrap"><div><label class="fld" for="kkBirth">生年月日（数字8桁・あとからでも可）</label><input type="text" id="kkBirth" inputmode="numeric" autocomplete="off" placeholder="例：19800115" style="width:220px" value="'.concat(esc(k.birth || ""), '"></div><div><label class="fld">性別（必須）</label><div class="row chips" id="kkSex"></div></div></div></div>') : "") + (k.kubun === "再患" ? '<div class="sub"><p>再患の来院理由（あてはまるものをすべて選ぶ）</p><div class="row chips" id="kkReR"></div></div>' : "") + (kw ? '<p class="warn" style="margin:8px 0 0">'.concat(kw, "</p>") : "") + '<p class="fld" style="margin:14px 0 6px">保険</p><div class="row chips" id="kkHoken" role="group" aria-label="保険"></div>' + (k.hoken !== "健康保険" ? '<p class="note" style="margin:6px 0 0">'.concat(k.hoken === "自費診療" ? "自費診療のみの方です（自己負担金は使いません）。" : esc(k.hoken) + "は基本的に窓口負担がありません。健康保険を併用した場合のみ、自己負担金を入力します。", "</p>") : "") + (k.hoken === "自費診療" && +k.amt.hoken ? '<p class="warn" style="margin:6px 0 0">自己負担金 '.concat(yen(+k.amt.hoken), " が入っています。自費診療なら、下の自己負担金の「消す」で消してください。</p>") : "") + "</div>";
     chips($("kkKubun"), KUBUN, () => k.kubun, (v) => k.kubun = v, drawKai);
+    chips($("kkHoken"), HOKEN, () => k.hoken, (v) => {
+      k.hoken = v;
+      if (v === "健康保険") delete k._useHoken;
+      drawAmts();
+    }, drawKai);
     if ($("kkNewR")) chipsMulti($("kkNewR"), NEWR, () => k.newR || "", (v) => k.newR = v, drawKai);
     if ($("kkReR")) chipsMulti($("kkReR"), RER, () => k.reR || "", (v) => k.reR = v, drawKai);
     if ($("kkSex")) chips($("kkSex"), ["男", "女"], () => k.sex || "", (v) => k.sex = k.sex === v ? "" : v, drawKai);
@@ -4446,6 +4453,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     }
     const v = { ...k, amt, ken, split, status: "会計済", kaikeiTime: k.kaikeiTime || hm() };
     delete v._kubOrig;
+    delete v._hkOrig;
     if (!S && !B && !isH(k) && kKubChanged()) {
       if (v.kubun !== "新患") {
         v.newR = "";
