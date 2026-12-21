@@ -77,7 +77,7 @@ mark{background:var(--yel);color:#101418;padding:0 4px;border-radius:4px}
 <div class="pad" aria-label="会計の画面のイメージ">
 <div class="scr">
 <div class="hd">心身堂 会計入力 <span class="n">2026年12月14日（月）</span></div>
-<div class="tabs"><i>受付</i><i class="on tag" data-t="1">会計</i><i>本日の記録</i><i>顧客一覧</i><i>締め・販売データ反映</i></div>
+<div class="tabs"><i>受付</i><i class="on tag" data-t="1">会計</i><i>本日の記録</i><i>顧客一覧</i><i>締め・販売データ反映</i><i>入力の確認</i></div>
 <div class="bd">
 <div class="tag" data-t="2">
 <div class="lb">担当（必須）</div>
@@ -111,7 +111,7 @@ mark{background:var(--yel);color:#101418;padding:0 4px;border-radius:4px}
 .scroll{overflow-x:auto;scrollbar-width:none}
 </style>
 <nav id="nav"><div class="scroll">
-<a href="#flow">1日の流れ</a><a href="#start">業務スタート前</a><a href="#uketsuke">受付</a><a href="#kaikei">会計</a><a href="#kiroku">本日の記録</a><a href="#shime">締め</a><a href="#help">こんなときは</a><a href="#practice">練習</a><a href="#trouble">困ったとき</a><a href="#solved">解決したこと</a>
+<a href="#flow">1日の流れ</a><a href="#start">業務スタート前</a><a href="#uketsuke">受付</a><a href="#kaikei">会計</a><a href="#kiroku">本日の記録</a><a href="#kakunin">入力の確認</a><a href="#shime">締め</a><a href="#help">こんなときは</a><a href="#practice">練習</a><a href="#trouble">困ったとき</a><a href="#solved">解決したこと</a>
 </div></nav>
 
 <style>
@@ -318,7 +318,7 @@ ul.pt li{margin-bottom:8px}
 <div class="two">
 <div>
 <h2>本日の記録で確かめて直す</h2>
-<p class="lead">画面の日付の受付・会計が1行ずつ並びます。上には来院数・新患・売上などの合計が出ます。</p>
+<p class="lead">1件ずつ、項目ごとの金額と支払い方法が並びます。上には「この日の合計（項目ごと・支払い方法ごと）」が出るので、レセコンに入れるときはこの画面を見ながら進めます。</p>
 <p>画面の上の日付を変えると、その日の記録が見られます。<mark>直し終わったら日付を今日に戻してください。</mark></p>
 </div>
 <div>
@@ -326,7 +326,9 @@ ul.pt li{margin-bottom:8px}
 <li><span class="ub">直す</span>：会計済みの行の「直す」を押すと会計の画面が開きます。直して <span class="ub dark">会計を確定する</span> で上書きされます。</li>
 <li><span class="ub">会計する</span>：まだ会計していない行は、ここから会計できます。</li>
 <li><span class="ub">受付を取り消す</span>：間違えて受付した方は、会計の画面のこのボタンで消せます。会計済みの記録は「直す」→ <span class="ub">この記録を消す</span> で消せます。どちらも、もう一度押して確定します。</li>
-<li><b>新患の患者番号</b>：番号がまだの新患の方は、行の番号欄に入れて登録します。</li>
+<li><span class="ub">レセコン 未入力</span> <span class="ub">リピクル 未入力</span>：入れ終わったら押すと緑の「✓ 済」になります（もう一度押すと外せます）。印はスプレッドシートに残るので、どのiPadでも同じです。上の「レセコン未入力」「リピクル未入力」で、まだの記録だけにできます。</li>
+<li><b>会計を直したとき</b>：レセコンに入れたあとで金額や支払い方法を直すと、レセコンの印が外れて「もう一度確認」と出ます。レセコンを直してから、もう一度押します。</li>
+<li><b>新患の患者番号</b>：番号がまだの新患の方は、記録の番号欄に入れて登録します。</li>
 <li><b>預り金の返金の行</b>：「預り金の返金」と表示されます。間違えたときは <span class="ub">返金を取り消す</span> で返金待ちに戻せます。</li>
 </ul>
 </div>
@@ -342,6 +344,24 @@ ul.pt li{margin-bottom:8px}
 .chk span{grid-column:2;font-size:15.5px}
 .adm{margin-top:18px;font-size:15px;color:var(--sub)}
 </style>
+<section class="band" id="kakunin" style="border-top:1px solid var(--line)">
+<div class="two">
+<div>
+<h2>入力の確認（カレンダー）で入れ忘れを探す</h2>
+<p class="lead">「入力の確認」タブに、月のカレンダーが出ます。月末や空き時間に開いて、赤い日をなくしていきます。</p>
+</div>
+<div>
+<ul class="pt">
+<li><b>緑の日</b>：レセコン・リピクル・締めがすべて済んでいる日。</li>
+<li><b>赤い日</b>：まだのものがある日。「レセコン 残2」「締め 未」「会計前 1」のように、何が残っているかが出ます。</li>
+<li><b>黄色の日</b>：今日（入力中）。灰色は記録のない日（休診日など）。</li>
+<li><b>日付を押す</b>：その日の記録が「まだ入れていない記録だけ」の表示で開きます。入れ終わったら <span class="ub">‹ カレンダーに戻る</span>。</li>
+<li>いちばん上に、月の残り（レセコン・リピクルの件数、会計前、締めていない日）がまとめて出ます。</li>
+</ul>
+</div>
+</div>
+</section>
+
 <section class="band alt" id="shime">
 <div class="two">
 <div>
@@ -484,7 +504,9 @@ const help=[
 {k:"受付",t:"物販だけ・Wellnessカードを買うだけの方",d:"受付の種類を「購入のみ（物販・カード）」→「購入の会計へ進む」。名前がわからなくても入れられる"},
 {k:"受付",t:"新患の患者番号がまだ決まっていない",d:"番号なしで受付・会計してよい。決まったら本日の記録の番号欄か、締めタブの案内欄で入れる"},
 {k:"受付",t:"前の日の分を入れ忘れた",d:"画面の上の日付をその日に変えて、受付・会計する。終わったら日付を今日に戻す"},
-{k:"直す",t:"会計の金額や支払い方法を間違えた",d:"本日の記録の「直す」→ 直して「会計を確定する」"},
+{k:"直す",t:"会計の金額や支払い方法を間違えた",d:"本日の記録の「直す」→ 直して「会計を確定する」。レセコンに入れたあとなら、レセコンも直して「レセコン」をもう一度押す"},
+{k:"受付",t:"レセコン・リピクルに入れ忘れた日がないか確かめたい",d:"「入力の確認」タブのカレンダーで赤い日を押す → まだの記録だけが出る"},
+{k:"受付",t:"レセコン・リピクルに入れ終わった",d:"本日の記録の、その記録の「レセコン」「リピクル」を押す（緑の ✓ 済になる）"},
 {k:"直す",t:"間違えて受付した",d:"会計の画面の「受付を取り消す」。会計済みなら「直す」→「この記録を消す」"},
 {k:"直す",t:"預り金の返金を間違えて記録した",d:"本日の記録の「預り金の返金」の行で「返金を取り消す」→ 返金待ちに戻る"},
 {k:"受付",t:"Wi-Fiが切れた",d:"画面上部に黄色の「サーバーにつながっていません」が出ます。入力はiPadに保存され、つながると自動で送られます。長く切れるときは紙の「予備来院表」に書き、戻ったら日付を合わせて入力"},
