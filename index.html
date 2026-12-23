@@ -503,7 +503,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   const PRESETS = { hoken: [500, 700, 800, 1e3, 1500, 2e3, 2500], jihi: [1e3, 2e3, 3e3, 4e3, 5e3, 6e3, 7e3], shinkyu: [1e3, 2e3, 3e3, 4e3, 5e3, 6e3, 7e3], buppan: [], card: [1e4, 3e4, 5e4] };
   const PAYS = ["現金", "クレジット", "Wellness", "商品券"];
   const PAY_OK = { hoken: ["現金", "クレジット", "Wellness"], card: ["現金", "クレジット"] };
-  const K_CHECKS = [["coupon", "クーポン・割引チラシ利用"], ["teian", "Wellnessカード提案"], ["shinbun", "心身堂新聞配布"], ["taiken", "紹介体験カード配布"], ["kuchikomi", "Google口コミカード配布"], ["muryo", "無料相談（施術も実施）"], ["jikai", "次回予約あり"]];
+  const K_CHECKS = [["coupon", "クーポン・割引チラシ利用"], ["teian", "Wellnessカード提案"], ["shinbun", "ニュースレター配布"], ["taiken", "紹介体験カード配布"], ["kuchikomi", "Google口コミカード配布"], ["muryo", "無料相談（施術も実施）"], ["jikai", "次回予約あり"]];
   const S_CHECKS = ["teian", "taiken", "shinbun", "kuchikomi"];
   const CL = Object.fromEntries(K_CHECKS.concat([["tojitsu", "当日予約で来院"]]));
   const $ = (id) => document.getElementById(id);
@@ -665,6 +665,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     c.BA = +day2.flyer || 0;
     c.BB = cnt((r) => ck(r, "muryo")) + SD.length;
     c.BC = cntA((r) => ck(r, "kuchikomi"));
+    c.BD = cntA((r) => ck(r, "shinbun"));
     c.ken = P.reduce((a, r) => a + kenSum(r), 0);
     c.cp = cnt((r) => ck(r, "coupon"));
     c.sb = cntA((r) => ck(r, "shinbun"));
@@ -2580,7 +2581,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     ["新患理由（集客経路）", NEWR.map((v, i) => [["AF", "AG", "AH", "AI", "AJ", "AK", "AL", "AM", "AN", "AO", "AP"][i], v])],
     ["再患集客経路", RER.map((v, i) => [["AQ", "AR", "AS", "AT", "AU"][i], v])],
     ["予約", [["AV", "本日予約数"], ["AW", "当日予約来院"], ["AX", "次回予約数"], ["AY", "次回予約率", "p", 1]]],
-    ["対面での集客営業", [["AZ", "体験カード配布"], ["BA", "チラシ配布"], ["BB", "無料相談"], ["BC", "Google口コミカード配布"]]]
+    ["対面での集客営業", [["AZ", "体験カード配布"], ["BA", "チラシ配布"], ["BB", "無料相談"], ["BC", "Google口コミカード配布"], ["BD", "ニュースレター配布"]]]
   ];
   let closeArm = "";
   function dayVals() {
@@ -2667,7 +2668,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("closeWait").innerHTML = w.length ? '<div class="dupbox"><h3>会計が済んでいない方が '.concat(w.length, '人います</h3><p class="note" style="margin:0">').concat(w.map((r) => esc(pnName(r.pid, r.name)) + "（" + esc(r.time) + " 受付）").join("、"), '</p><p class="note">会計するか、来院されなかった場合は「会計」タブで受付を取り消してから反映してください。</p></div>') : "";
     $("closeTitle").textContent = "販売データ「".concat(y, "年").concat(m, "月」の").concat(+date.slice(8), "日の行に入る値");
     $("closeKpi").innerHTML = "<div>現金総売上<b>".concat(yen(c.C), "</b></div><div>クレジット総売上<b>").concat(yen(c.K), "</b></div><div>カード利用合計<b>").concat(yen(c.Q), "</b></div><div>商品券（売上に含めない）<b>").concat(yen(c.ken), "</b></div>").concat(c.hkN ? "<div>預り金の返金（現金から差し引き済み）<b>−".concat(yen(c.hk), "</b></div>") : "", "<div>銀行入金<b>").concat(yen(c.I), '</b></div><div class="').concat(c.J ? "" : "hl", '">過不足<b class="').concat(c.J ? "warn" : "", '">').concat(c.J > 0 ? "+" : "").concat(yen(c.J), "</b></div><div>来院数<b>").concat(c.V, "</b></div>");
-    $("map").innerHTML = MAP.map(([g, items]) => '<div class="grp"><h3>'.concat(g, "</h3>").concat(items.map(([col, l, t, auto]) => '<div><span class="col">'.concat(col, '</span><span class="k">').concat(l, '</span><span class="num ').concat(auto ? "f" : "", '">').concat(fmt(c[col], t)).concat(auto ? "（自動）" : "", "</span></div>")).join(""), "</div>")).join("") + '<div class="grp"><h3>記録のみ（販売データに列なし）</h3><div><span class="k">心身堂商品券での支払い（販売データの売上には含みません／レセコンは0円）</span><span class="num">'.concat(yen(c.ken), "</span></div>").concat(c.hkN ? '<div><span class="k">保険証忘れの預り金の返金（'.concat(c.hkN, '件。現金・自由診療をマイナス、現金・自己負担金をプラスで上の列に入れています）</span><span class="num">−').concat(yen(c.hk), "</span></div>") : "", '<div><span class="k">自賠責の来院</span><span class="num">').concat(c.jb, '</span></div><div><span class="k">労災の来院</span><span class="num">').concat(c.rs, '</span></div><div><span class="k">自費診療のみの来院</span><span class="num">').concat(c.jh, '</span></div><div><span class="k">購入のみ（来院数に入れず、売上には入れています）</span><span class="num">').concat(c.buy, '件</span></div><div><span class="k">無料相談のみ（うち次回予約あり）</span><span class="num">').concat(c.sd, "（").concat(c.sdY, '）</span></div><div><span class="k">クーポン・割引チラシ利用</span><span class="num">').concat(c.cp, '</span></div><div><span class="k">心身堂新聞配布</span><span class="num">').concat(c.sb, "</span></div></div>");
+    $("map").innerHTML = MAP.map(([g, items]) => '<div class="grp"><h3>'.concat(g, "</h3>").concat(items.map(([col, l, t, auto]) => '<div><span class="col">'.concat(col, '</span><span class="k">').concat(l, '</span><span class="num ').concat(auto ? "f" : "", '">').concat(fmt(c[col], t)).concat(auto ? "（自動）" : "", "</span></div>")).join(""), "</div>")).join("") + '<div class="grp"><h3>記録のみ（販売データに列なし）</h3><div><span class="k">心身堂商品券での支払い（販売データの売上には含みません／レセコンは0円）</span><span class="num">'.concat(yen(c.ken), "</span></div>").concat(c.hkN ? '<div><span class="k">保険証忘れの預り金の返金（'.concat(c.hkN, '件。現金・自由診療をマイナス、現金・自己負担金をプラスで上の列に入れています）</span><span class="num">−').concat(yen(c.hk), "</span></div>") : "", '<div><span class="k">自賠責の来院</span><span class="num">').concat(c.jb, '</span></div><div><span class="k">労災の来院</span><span class="num">').concat(c.rs, '</span></div><div><span class="k">自費診療のみの来院</span><span class="num">').concat(c.jh, '</span></div><div><span class="k">購入のみ（来院数に入れず、売上には入れています）</span><span class="num">').concat(c.buy, '件</span></div><div><span class="k">無料相談のみ（うち次回予約あり）</span><span class="num">').concat(c.sd, "（").concat(c.sdY, '）</span></div><div><span class="k">クーポン・割引チラシ利用</span><span class="num">').concat(c.cp, "</span></div></div>");
     $("send").textContent = closeArm === "diff" ? "過不足があるまま反映する" : closeArm === "over" ? "上書きして反映する" : mode === "本番" ? "販売データへ反映する" : "販売データ（テスト用シート）へ反映する";
     $("closedInfo").textContent = day.closedAt ? "前回の反映：".concat(day.closedAt, "（").concat(day.closedTo, "）") : "";
   }
