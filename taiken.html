@@ -149,6 +149,8 @@ a.btnlink:focus-visible{outline:3px solid #3d7bd9;outline-offset:2px}
 .doct{width:100%}.doct td small{white-space:normal;display:inline-block;max-width:240px;line-height:1.35}
 
 .azbadge.wl{background:#2e7d4f;color:#fff}
+.wfold{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line,#d6d6d6);border-radius:10px;background:#fafafa;color:inherit;font-size:16px;font-weight:600;text-align:left}
+.wfold small{font-weight:400;color:#666;font-size:13px}.wfold .wfa{display:inline-block;width:1em;color:#2e7d4f}.wfold.open{background:#f3faf5;border-color:#2e7d4f}
 
 .badge{display:inline-block;background:var(--yel);color:#101418;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;min-height:0;border:0}
 .badge.bad{background:var(--red);color:#fff}
@@ -3975,7 +3977,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     if (!wOn || !c) return null;
     const h = c.wown ? byPid.get(normPid(c.wown)) || { pid: normPid(c.wown), name: "", wbal: "" } : c;
     if (wPendOf(h.pid)) return { h, kind: "pend", p: wPendOf(h.pid) };
-    if (!hasCard(h) && (c.prepaid || h.prepaid || c.wown)) return { h, kind: "need" };
+    if (!hasCard(h) && c.prepaid) return { h, kind: "need" };
     if (!hasCard(h)) return { h, kind: "maybe" };
     return null;
   }
@@ -4028,9 +4030,9 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       if (sm) sm.hidden = true;
       return;
     }
-    if (!w.eff && !k.wHolder && pre && (pre.kind === "maybe" && !wPreOpen)) {
+    if (!w.eff && !k.wHolder && pre && pre.kind === "maybe") {
       el.hidden = false;
-      el.innerHTML = '<button type="button" class="mini" id="wPreShow">Wellnessカードの残金を登録する（カードをお持ちの方）</button>'.concat(wPreMsg);
+      el.innerHTML = '<button type="button" class="wfold'.concat(wPreOpen ? " open" : "", '" id="wPreShow" aria-expanded="').concat(wPreOpen, '"><span class="wfa">').concat(wPreOpen ? "▾" : "▸", "</span>Wellness残金登録<small>（カードをお持ちの方だけ）</small></button>").concat(wPreOpen ? wPreHtml(pre) : "").concat(wPreMsg);
       if (sm) sm.hidden = true;
       return;
     }
@@ -4090,9 +4092,9 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       drawWel();
       drawKai();
     } else if (b.id === "wPreShow") {
-      wPreOpen = true;
+      wPreOpen = !wPreOpen;
       drawWel();
-      setTimeout(() => {
+      if (wPreOpen) setTimeout(() => {
         const i = $("wPreIn");
         if (i) i.focus();
       }, 30);
