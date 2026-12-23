@@ -160,6 +160,8 @@ button.hkc-jh{border:2px solid #c99a00;color:#5a4300}button.hkc-jh.on{background
 button.hkc-jb{border:2px solid #c62828;color:#b01f1f}button.hkc-jb.on{background:#c62828;color:#fff;border-color:#c62828}
 .mk.by{display:inline-flex;align-items:center;min-height:44px;padding:6px 10px;border-radius:10px;font-size:14px;cursor:default}
 .rec .rt .mks{flex-basis:100%}.mk{min-width:0;padding:8px 11px;font-size:15px}
+.mk.hold{border:2px solid var(--red);color:#b01f1f;background:#fff6f3}.mk.hold.arm{background:var(--red);color:#fff}
+.signgot{border:2px solid var(--red);color:#b01f1f;background:#fff;font-weight:700;min-height:48px}.signgot.on{background:#2e7d4f;border-color:#2e7d4f;color:#fff}
 
 .badge{display:inline-block;background:var(--yel);color:#101418;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;min-height:0;border:0}
 .badge.bad{background:var(--red);color:#fff}
@@ -861,6 +863,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
             delete r._failed;
           }
           (res.settled || []).forEach((x) => upsertRow({ ...x.visit, _saved: true }));
+          if (q.data.visit.signGot) {
+            signLoad();
+            if (res.signHold) docLoad(true);
+          }
           if (res.wellness && res.wellness.pid && res.wellness.balance !== void 0) {
             const h = byPid.get(res.wellness.pid);
             if (h) {
@@ -1507,7 +1513,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("u-last").hidden = !lp;
     {
       const ud = $("u-doc");
-      if (ud) ud.innerHTML = u.pid ? docBoxHtml(u.pid, false) : "";
+      if (ud) ud.innerHTML = u.name || u.pid ? docBoxHtml(u.pid, false, S || B ? null : { hoken: u.hoken, mode: "kaikei", cid: u.cid, id: u.id }) : "";
     }
     $("u-sum").textContent = u.name ? "".concat(u.name, " 様") : B ? "名前なしの購入" : "—";
     $("u-sumd").innerHTML = u.name ? [u.pid ? "No." + esc(u.pid) : "", S ? "無料相談のみ" : B ? "購入のみ" : esc(u.kubun) + (u.newR ? "（" + esc(u.newR) + "）" : "") + (u.reR ? "（" + esc(u.reR) + "）" : ""), S ? "" : esc(u.hoken), u.staff ? "担当 " + esc(u.staff) : "", u.chk.tojitsu ? "当日予約" : ""].filter(Boolean).join("・") : "患者様を選ぶか入力してください";
@@ -1830,7 +1836,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     drawKKubun();
     {
       const kd = $("k-doc");
-      if (kd) kd.innerHTML = docBoxHtml(k.pid, true);
+      if (kd) kd.innerHTML = docBoxHtml(k.pid, true, k);
     }
     $("k-check").innerHTML = [k.staff || B ? "" : "担当を選んでください", B && !(+k.amt.buppan || +k.amt.card) ? "物販・テープかWellnessカード購入の金額を入れてください" : "", S && !k.after ? "相談のあとを選んでください" : "", padKey ? "数字キーの「決定」を押してください" : "", kKubMissing(), wFamMissing() ? "家族カードの方のカード購入：「代表者のカードに足す」か「ご本人のカードを新しく作る」を選んでください" : wStartMissing() ? "Wellnessカードの残金（カルテ）を入れるか「あとで入れる」を押してください" : ""].filter(Boolean).map((t2) => "<div>・".concat(t2, "</div>")).join("");
     $("tLabel").textContent = S ? "無料相談のみ（会計なし）" : B ? "合計（購入のみ）" : "合計";
@@ -2174,6 +2180,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       });
       v.chk = {};
     }
+    if (S || B || v.hoken !== "健康保険") delete v.signGot;
     if (S) {
       v.amt = {};
       v.ken = {};
@@ -2187,6 +2194,11 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       m.textContent = queued ? "".concat(pnName(v.pid, v.name), "の会計を端末に一時保存しました（つながったら自動で送ります）") : "".concat(pnName(v.pid, v.name), "の").concat(S ? "相談" : "会計", "を確定しました");
       if (azs.length && !S && !B) m.textContent += "（預り金の精算も一緒に保存します）";
       if (res && res.settled && res.settled.length) m.textContent += "。預り金 ".concat(res.settled.length, "件を精算しました（お返し ").concat(yen(res.settled.reduce((a, x) => a + x.refund, 0)), "）");
+      if (v.signGot) {
+        const hn = holdN(v);
+        m.textContent += hn ? "。レセサイン（今月分）と保留中のサイン ".concat(hn, "件を記録します") : "。レセサイン（今月分）を記録します";
+        if (hn) docs.sign = docs.sign.filter((x) => x.pid !== normPid(v.pid));
+      }
       if (res && res.azErrors && res.azErrors.length) m.innerHTML = esc(m.textContent) + '<br><span class="warn">預り金を精算できなかったものがあります：'.concat(res.azErrors.map((x) => esc(x.error)).join("、"), "。「締め」タブの一覧で確認してください。</span>");
       selId = null;
       k = null;
@@ -2287,6 +2299,14 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     } catch (e) {
     }
   }
+  let mkArm = "";
+  const holdN = (r) => {
+    try {
+      return r && r.pid ? docOf(r.pid).sign.length : 0;
+    } catch (e) {
+      return 0;
+    }
+  };
   async function markToggle(id, kind) {
     const r = rows.find((x) => x.id === id);
     if (!r) return;
@@ -2295,16 +2315,28 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       drawList();
       return;
     }
-    const on = !mkDone(r[kind]), old = r[kind];
+    const on = !mkDone(r[kind]), old = r[kind], hn = kind === "sign" && on ? holdN(r) : 0;
+    if (hn && mkArm !== id) {
+      mkArm = id;
+      listMsgT = "";
+      $("listMsg").innerHTML = '<span class="warn">'.concat(esc(pnName(r.pid, r.name)), "：今月のレセサインと、保留中のサイン ").concat(hn, "件（").concat(esc(docOf(r.pid).sign.map((x) => x.month).join("・")), "分）をまとめて「もらった」にします。もう一度押してください</span>");
+      drawList();
+      return;
+    }
+    mkArm = "";
     r[kind] = on ? "送信中" : "";
     r._mk = kind;
     drawList();
     try {
-      const res = await call("markInput", { id, date: r.date || date, kind, on });
+      const res = await call("markInput", { id, date: r.date || date, kind, on, withHold: !!hn, staff: r.staff || "" });
       if (res.ok) {
         r[kind] = res.value;
         listMsgT = "";
-        $("listMsg").innerHTML = '<span style="color:#2e7d4f;font-weight:700">'.concat(esc(pnName(r.pid, r.name)), "：").concat(kind === "sign" ? on ? "レセサインをもらった印を付けました（今月のほかの来院も済みになります）" : "レセサインの印を外しました" : MK[kind].l + "を" + (on ? "入力済みにしました" : "未入力に戻しました"), "</span>");
+        if (res.hold) {
+          docs.sign = docs.sign.filter((x) => x.pid !== normPid(r.pid));
+          docLoad(true);
+        }
+        $("listMsg").innerHTML = '<span style="color:#2e7d4f;font-weight:700">'.concat(esc(pnName(r.pid, r.name)), "：").concat(kind === "sign" ? on ? "レセサインをもらった印を付けました（今月のほかの来院も済みになります）" + (res.hold ? "。保留中のサイン ".concat(res.hold, "件も保険診療確認管理に記録しました") : "") : "レセサインの印を外しました（保険診療確認管理に記録した保留の分はそのままです）" : MK[kind].l + "を" + (on ? "入力済みにしました" : "未入力に戻しました"), "</span>");
       } else {
         r[kind] = old;
         listMsgT = "".concat(MK[kind].l, "の印を付けられませんでした：").concat(res.error || "");
@@ -2386,7 +2418,9 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       const mkB = (kind) => {
         if (!MK[kind].t(r)) return "";
         const d = mkDone(r[kind]), busy = r._mk === kind, by = kind === "sign" && !d && !busy ? signBy(r) : "";
-        if (by) return '<span class="mk on by" title="同じ月の '.concat(fmtMD(by), ' の来院でもらっています">✓ レセサイン ').concat(fmtMD(by), "済</span>");
+        const hn = kind === "sign" && !d ? holdN(r) : 0;
+        if (by) return '<span class="mk on by" title="同じ月の '.concat(fmtMD(by), ' の来院でもらっています">✓ レセサイン ').concat(fmtMD(by), "済</span>") + (holdN(r) ? '<button type="button" class="mk hold" data-gotodocs="1">保留のサイン '.concat(holdN(r), "件</button>") : "");
+        if (hn && !busy) return '<button type="button" class="mk hold'.concat(mkArm === r.id ? " arm" : "", '" data-mk="sign" data-id="').concat(esc(r.id), '">').concat(mkArm === r.id ? "本当に（今月分＋保留" + hn + "件）" : "レセサイン 未＋保留" + hn + "件", "</button>");
         return '<button type="button" class="mk '.concat(d ? "on" : "", '" data-mk="').concat(kind, '" data-id="').concat(esc(r.id), '" aria-pressed="').concat(d, '" ').concat(busy ? "disabled" : "", ">").concat(busy ? "送信中…" : d ? "✓ " + MK[kind].l + " 済" : MK[kind].l + (kind === "sign" ? " 未" : " 未入力"), "</button>");
       };
       const tgs = MK_KINDS.filter((kind) => MK[kind].t(r)), isDone = tgs.length && tgs.every((kind) => mkOK(r, kind));
@@ -2407,6 +2441,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       listF = b.dataset.lf;
       listMsgT = "";
       drawList();
+      return;
+    }
+    if (b.dataset.gotodocs) {
+      show("docs");
       return;
     }
     if (b.dataset.mk) {
@@ -3210,16 +3248,30 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   };
   const reqLabel = (x) => "".concat(x.kind || "依頼").concat(x.month ? "（" + x.month + "）" : "");
   const signLine = (x) => "".concat(esc(x.month || ""), "分の請求が保留中").concat(x.who ? "（" + esc(x.who) + "）" : "", "：サインは<b>").concat(x.sign ? esc(x.sign) + " 様" : "（名前が未記入。保険証で確認）", "</b>の名前で").concat(x.amt ? "・保留 " + yen(x.amt) : "");
-  function docBoxHtml(pid, buttons) {
-    const d = docOf(pid);
-    if (!d.sign.length && !d.req.length) return "";
-    return (d.sign.length ? '<div class="docbox sign" role="alert"><b>レセサインが必要です（'.concat(d.sign.length, "件）</b>").concat(d.sign.map((x) => '<div class="docl"><span>'.concat(signLine(x), "</span>").concat(buttons ? '<button type="button" data-signdone="'.concat(esc(x.cs), '" data-pid="').concat(esc(x.pid), '">サインをもらった</button>') : "", "</div>")).join(""), "</div>") : "") + (d.req.length ? '<div class="docbox req"><b>領収書・回答書の依頼があります（'.concat(d.req.length, "件）</b>").concat(d.req.map((x) => '<div class="docl"><span>'.concat(esc(reqLabel(x)), "・").concat(x.made ? "<b>作成済み → お渡しする</b>" : '<span class="warn">まだ作成していません</span>', "</span>").concat(buttons ? (x.made ? "" : '<button type="button" data-reqmk="made" data-row="'.concat(x.row, '" data-pid="').concat(esc(x.pid), '">作成した</button>')) + '<button type="button" data-reqmk="given" data-row="'.concat(x.row, '" data-pid="').concat(esc(x.pid), '">お渡しした</button>') : "", "</div>")).join(""), "</div>") : "");
+  function monthSignedBy(pid, cid, exId) {
+    if (!pid && cid) {
+      const c = cById(cid);
+      if (c && c.pid) pid = c.pid;
+    }
+    const key = pid ? "P" + normPid(pid) : "C" + String(cid || exId || "");
+    const o = rows.find((x) => x.id !== exId && signT(x) && sgKey(x) === key && mkDone(x.sign));
+    if (o) return o.date || date;
+    if (signM.month !== date.slice(0, 7)) return "";
+    const l = (signM.signed[key] || []).filter((e) => e.id !== exId && !rows.some((y) => y.id === e.id));
+    return l.length ? l[0].date : "";
+  }
+  const needMonthSign = (c) => !!c && c.hoken === "健康保険" && (c.mode || "kaikei") === "kaikei" && !mkDone(c.sign) && !monthSignedBy(c.pid, c.cid, c.id);
+  function docBoxHtml(pid, buttons, ctx) {
+    const d = docOf(pid), ms = needMonthSign(ctx), got = buttons && ctx && ctx.signGot;
+    if (!d.sign.length && !d.req.length && !ms) return "";
+    const mo = +date.slice(5, 7), n = d.sign.length + (ms ? 1 : 0);
+    return (n ? '<div class="docbox sign" role="alert"><b>レセサインが必要です（'.concat(ms ? "今月分".concat(d.sign.length ? "＋保留" + d.sign.length + "件" : "") : d.sign.length + "件", "）</b>") + (ms ? '<div class="docl"><span>'.concat(mo, "月分（毎月）：今月はまだもらっていません").concat(buttons ? "。もらったら下のボタンを押してください（会計の確定で記録します）" : "", "</span></div>") : "") + d.sign.map((x) => '<div class="docl"><span>'.concat(signLine(x), "</span>").concat(buttons && !(ms && got) ? '<button type="button" data-signdone="'.concat(esc(x.cs), '" data-pid="').concat(esc(x.pid), '">サインをもらった</button>') : "").concat(ms && got ? '<span class="okt">会計の確定で一緒に記録</span>' : "", "</div>")).join("") + (buttons && ms ? '<div style="margin-top:8px"><button type="button" class="signgot'.concat(got ? " on" : "", '" data-signgot="1" aria-pressed="').concat(!!got, '">').concat(got ? "✓ レセサインをもらった" : "レセサインをもらった").concat(d.sign.length ? "（今月分＋保留".concat(d.sign.length, "件）") : "（今月分）", "</button>").concat(got ? '<span class="note">　もう一度押すと取り消せます</span>' : "", "</div>") : "") + "</div>" : "") + (d.req.length ? '<div class="docbox req"><b>領収書・回答書の依頼があります（'.concat(d.req.length, "件）</b>").concat(d.req.map((x) => '<div class="docl"><span>'.concat(esc(reqLabel(x)), "・").concat(x.made ? "<b>作成済み → お渡しする</b>" : '<span class="warn">まだ作成していません</span>', "</span>").concat(buttons ? (x.made ? "" : '<button type="button" data-reqmk="made" data-row="'.concat(x.row, '" data-pid="').concat(esc(x.pid), '">作成した</button>')) + '<button type="button" data-reqmk="given" data-row="'.concat(x.row, '" data-pid="').concat(esc(x.pid), '">お渡しした</button>') : "", "</div>")).join(""), "</div>") : "");
   }
   function drawDocBits() {
     const ud = $("u-doc");
-    if (ud) ud.innerHTML = u && u.pid ? docBoxHtml(u.pid, false) : "";
+    if (ud) ud.innerHTML = u && (u.name || u.pid) ? docBoxHtml(u.pid, false, isS(u) || isB(u) ? null : { hoken: u.hoken, mode: "kaikei", cid: u.cid, id: u.id }) : "";
     const kd = $("k-doc");
-    if (kd) kd.innerHTML = k ? docBoxHtml(k.pid, true) : "";
+    if (kd) kd.innerHTML = k ? docBoxHtml(k.pid, true, k) : "";
     if (curView === "kai") drawWait();
     if (curView === "docs") drawDocs();
   }
@@ -3238,10 +3290,16 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     try {
       let r;
       if (b.dataset.signdone) {
-        r = await call("signDone", { pid, cs: b.dataset.signdone, staff });
+        r = await call("signDone", { pid, cs: b.dataset.signdone, staff, date });
         if (!r.ok) throw new Error(r.error);
         docs.sign = docs.sign.filter((x) => !(x.pid === pid && x.cs === b.dataset.signdone));
-        m('<span class="okt">'.concat(esc(pnName(pid, (byPid.get(pid) || {}).name || "")), "：レセサインをもらったことを保険診療確認管理に記録しました</span>"));
+        const mo = r.monthly ? rows.find((x) => x.id === r.monthly) : null;
+        if (mo) {
+          mo.sign = date + " " + (/* @__PURE__ */ new Date()).toTimeString().slice(0, 5);
+          cacheDay();
+        }
+        if (r.monthly) signLoad();
+        m('<span class="okt">'.concat(esc(pnName(pid, (byPid.get(pid) || {}).name || "")), "：レセサインをもらったことを保険診療確認管理に記録しました").concat(r.monthly ? "（今日の会計の、今月のレセサインも済みにしました）" : "", "</span>"));
       } else {
         const x = docs.req.find((y) => y.row === +b.dataset.row && y.pid === pid) || {}, kind = b.dataset.reqmk;
         r = await call("reqMark", { row: +b.dataset.row, pid, month: x.month, kindText: x.kind, kind, on: true, staff });
@@ -3258,6 +3316,11 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   $("k-doc").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b || !k) return;
+    if (b.dataset.signgot) {
+      k.signGot = !k.signGot;
+      drawKai();
+      return;
+    }
     docAct(b, k.staff);
   });
   function drawDocs() {
