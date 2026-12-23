@@ -148,6 +148,8 @@ a.btnlink:focus-visible{outline:3px solid #3d7bd9;outline-offset:2px}
 @media(max-width:860px){.docrow{grid-template-columns:1fr}}
 .doct{width:100%}.doct td small{white-space:normal;display:inline-block;max-width:240px;line-height:1.35}
 
+.azbadge.wl{background:#2e7d4f;color:#fff}
+
 .badge{display:inline-block;background:var(--yel);color:#101418;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;min-height:0;border:0}
 .badge.bad{background:var(--red);color:#fff}
 .badge.saving{background:var(--panel);color:var(--sub);border:1px solid var(--line)}
@@ -1477,6 +1479,10 @@ function docLog_(kind, pid, name, what, staff, target) {
   }
   s.getRange(s.getLastRow() + 1, 1, 1, DOC_LOG_H.length).setValues([[nowStr(), kind, pid, name, what, staff || "", target || ""]]);
 }
+const docsOn_ = (st) => String((st || {})["書類のお知らせ"] || "") === "する";
+const docsGuard_ = (st) => {
+  if (!docsOn_(st)) throw new Error("書類のお知らせが「しない」になっています");
+};
 const docCacheClear_ = () => {
   try {
     CacheService.getScriptCache().remove("docs1");
@@ -1486,6 +1492,7 @@ const docCacheClear_ = () => {
 const API = {
   // 書類のお知らせ：レセサインが必要な方（請求保留・サイン未取得）と、領収書・回答書の依頼でお渡しがまだの方
   docAlerts: (d, st) => {
+    if (!docsOn_(st)) return { off: true, sign: [], req: [], errors: [] };
     let c = null;
     try {
       c = CacheService.getScriptCache();
@@ -1517,6 +1524,7 @@ const API = {
   },
   // レセサインをもらった：請求保留管理の「必要書類の回収状況」を処理済みにし、最終対応日などを入れて、対応履歴のいちばん上に1行残す
   signDone: (d, st) => {
+    docsGuard_(st);
     const H = readHold_(st), pid = normPid(d.pid), x = H.rows.find((r) => r.pid === pid && r.cs === String(d.cs || "").trim());
     if (!x) throw new Error("請求保留管理にこの案件が見つかりません（最新にしてから、もう一度押してください）");
     if (!signOpen_(x)) return { already: true };
@@ -1553,6 +1561,7 @@ const API = {
   },
   // 領収書・回答書：作成完了／お渡し完了のチェックを付ける（外す）。行がずれていたら同じ方・同じ月・同じ内容の行を探す
   reqMark: (d, st) => {
+    docsGuard_(st);
     const R = readReq_(st), pid = normPid(d.pid), key = d.kind === "made" ? "made" : "given";
     let x = R.rows.find((r) => r.row === +d.row);
     if (!x || x.pid !== pid || d.month != null && x.month !== String(d.month)) {
@@ -1568,6 +1577,7 @@ const API = {
   },
   // 月末の領収書：毎月の依頼がある方のうち、その月に来院した方と、その月の金額（会計入力の記録から）
   reqMonth: (d, st) => {
+    docsGuard_(st);
     const month = String(d.month || "");
     if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("月がありません");
     const R = readReq_(st), y = month.slice(0, 4), by = {};
@@ -1602,6 +1612,7 @@ const API = {
   },
   // 月末の領収書：選んだ方の「その月の行」を顧客依頼リストに足す（すでにある方は足さない）
   reqMonthAdd: (d, st) => {
+    docsGuard_(st);
     const month = String(d.month || "");
     if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("月がありません");
     const R = readReq_(st), y = month.slice(0, 4), label = y + "年" + +month.slice(5) + "月", added = [], skipped = [];
@@ -1687,6 +1698,23 @@ const API = {
     if (!wellnessOn(st)) return { pending: [], unregistered: 0 };
     const M = readMaster();
     return { pending: wPendingList_(), unregistered: M.list.filter((m) => m.prepaid && m.wbal === "" && !m.wown).length };
+  },
+  // Wellness：会計の前（施術中など）にカルテの残金を登録する。未登録なら始めの残金、確認待ちならあとで登録と同じ（その日からの利用を差し引く）
+  wRegister: (d, st) => {
+    if (!wellnessOn(st)) throw new Error("Wellness残金の管理が「しない」になっています");
+    const pid = normPid(d.pid), n = Math.round(+d.amount);
+    if (String(d.amount == null ? "" : d.amount).trim() === "" || !(n >= 0)) throw new Error("カルテの残金は0円以上の数字で入れてください");
+    const M = readMaster(), m = M.list.find((x) => x.pid === pid), wc = wCols_(M.s);
+    if (!m) throw new Error("患者番号 " + pid + " がマスタにありません");
+    if (!wc) throw new Error("マスタにWellnessの列がありません");
+    if (m.wown) throw new Error("家族カードの方です。代表者（No." + m.wown + "）の残金として登録してください");
+    if (wPendingList_().some((x) => x.pid === pid)) return API.wStartLater({ pid, amount: n }, st);
+    if (m.wbal !== "" || wLastBal_(pid) !== null) throw new Error("すでに登録されています（今の残金 " + (m.wbal === "" ? 0 : m.wbal) + "円）。「最新にする」を押してください");
+    const h = wHistSheet_(), now = nowStr();
+    M.s.getRange(m.row, wc.bal).setValue(n);
+    h.getRange(h.getLastRow() + 1, 1, 1, WH.length).setValues([[now, now.slice(0, 10), pid, m.name, "始めの残金", n, n, "", "カルテの残金を会計の前に登録" + (d.staff ? "（" + String(d.staff) + "）" : "")]]);
+    if (WCH_) WCH_[pid] = n;
+    return { pid, balance: n };
   },
   // Wellness：確認待ちの方に、カルテの残金（確認待ちになった会計の前）をあとで入れる
   wStartLater: (d, st) => {
@@ -2807,6 +2835,7 @@ function fixMonthBirthFormat() {
     set("反映モード", "テスト");
     setupWellness();
     set("Wellness残金の管理", "する");
+    set("書類のお知らせ", "する");
     const H = M.d[0], cb = H.indexOf("Wellness残金"), co = H.indexOf("Wellness共有（代表者の患者番号）");
     M.d[1][cb] = 1e4;
     M.d[2][co] = "9001";
@@ -3010,7 +3039,7 @@ ${(() => {
   <button data-v="cust">顧客一覧</button>
   <button data-v="close">締め・販売データ反映</button>
   <button data-v="cal">入力の確認</button>
-  <button data-v="docs">書類（サイン・領収書）</button>
+  <button data-v="docs" hidden>書類（サイン・領収書）</button>
   <button data-v="photo">紙から取り込み</button>
 </nav>
 <main><section class="view show" id="v-uke">
@@ -3489,6 +3518,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   }
   function wChangedApply(r) {
     if (!r || !r.wChanged) return;
+    setTimeout(() => wPendLoad(true), 50);
     let n = 0;
     Object.keys(r.wChanged).forEach((p) => {
       const h = byPid.get(p);
@@ -3698,6 +3728,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     azLoad();
     migrateRese();
     docLoad();
+    wPendLoad(true);
   }
   function showSetup(msg) {
     $("setup").hidden = false;
@@ -3933,6 +3964,29 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     return p ? byPid.get(p) || null : null;
   };
   const hasCard = (h) => h && h.wbal !== "" && h.wbal !== void 0 && h.wbal !== null;
+  const wPendOf = (pid) => {
+    try {
+      return (wPend.pending || []).find((x) => x.pid === normPid(pid || ""));
+    } catch (e) {
+      return void 0;
+    }
+  };
+  function wPreState(c) {
+    if (!wOn || !c) return null;
+    const h = c.wown ? byPid.get(normPid(c.wown)) || { pid: normPid(c.wown), name: "", wbal: "" } : c;
+    if (wPendOf(h.pid)) return { h, kind: "pend", p: wPendOf(h.pid) };
+    if (!hasCard(h) && (c.prepaid || h.prepaid || c.wown)) return { h, kind: "need" };
+    if (!hasCard(h)) return { h, kind: "maybe" };
+    return null;
+  }
+  const wNeedBadge = (pid) => {
+    try {
+      const c = pid ? byPid.get(normPid(pid)) : null, x = wPreState(c);
+      return !!x && x.kind !== "maybe";
+    } catch (e) {
+      return false;
+    }
+  };
   function wInfoLine(c) {
     if (!wOn || !c) return "";
     const h = wHolderOf(c);
@@ -3968,15 +4022,22 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       return;
     }
     const w = wCalc(), { c, h } = w;
-    if (!hasCard(h) && !w.eff && !k.wHolder) {
+    const pre = !k.wHolder && !w.own ? wPreState(c) : null;
+    if (!hasCard(h) && !w.eff && !k.wHolder && !pre) {
       el.hidden = true;
+      if (sm) sm.hidden = true;
+      return;
+    }
+    if (!w.eff && !k.wHolder && pre && (pre.kind === "maybe" && !wPreOpen)) {
+      el.hidden = false;
+      el.innerHTML = '<button type="button" class="mini" id="wPreShow">Wellnessカードの残金を登録する（カードをお持ちの方）</button>'.concat(wPreMsg);
       if (sm) sm.hidden = true;
       return;
     }
     el.hidden = false;
     const fam = w.own ? "（ご本人の新しいカード）" : h && c && h.pid !== c.pid ? "（".concat(k.wHolder ? "選び直した方" : "家族カード", "・代表：").concat(esc(pnName(h.pid, h.name)), "）") : "";
     const nxt = w.need && w.st === void 0 || w.famBuy && k.wOwn === void 0 ? "" : w.diff ? "　→ ".concat(w.saved ? "直した内容で確定すると" : "この会計のあと", ' <b class="').concat(w.after < 0 ? "warn" : "", '">').concat(yen(w.after), "</b>").concat(w.st === "later" ? "（仮・カルテの残金を入れると直ります）" : "") : w.saved && w.eff ? '　<span class="note">（この会計の分を含む）</span>' : "";
-    el.innerHTML = "<div><b>Wellness残金</b> ".concat(h && w.need ? (typeof w.st === "number" ? yen(w.bal) + "（カルテの残金）" : '<span class="warn">まだ登録されていません</span>') + fam : h ? yen(w.bal) + fam : '<span class="warn">残金を記録する方がいません（患者番号を確認してください）</span>').concat(nxt, "</div>") + (w.famBuy && k.wOwn === void 0 ? '<div class="warn" style="margin-top:6px">家族カードの方のカード購入です。下の「Wellnessカード購入」の欄で、どちらのカードにするかを選んでください。</div>' : "") + (w.need ? wStartHtml(w) : w.after < 0 && w.diff < 0 ? '<div class="warn">残金が足りません（'.concat(yen(-w.after), " 不足）。このまま確定するとマイナスで記録します。").concat(!k.wHolder ? "家族カードで払うときは「別の方のカードで払う」に、カードに書いてある代表者の番号を入れてください。" : "", "</div>") : "") + (wEdit ? '<div class="row" style="margin-top:6px;align-items:center"><label class="fld" for="wHolderIn" style="margin:0">今回使うカードの患者番号（家族カードは、カードに書いてある代表者の番号）</label><input id="wHolderIn" class="pid num" type="text" inputmode="numeric" value="'.concat(esc(k.wHolder || ""), '" style="max-width:160px"><button type="button" id="wHolderOk">決定</button><button type="button" id="wHolderClr">元に戻す</button></div>') : '<button type="button" class="mini" id="wHolderEdit">別の方のカードで払う</button>'.concat(k.wHolder ? ' <button type="button" class="mini" id="wHolderClr">元のカードに戻す</button>' : ""));
+    el.innerHTML = "<div><b>Wellness残金</b> ".concat(pre && pre.kind === "need" && !w.need ? '<span class="warn">まだ登録されていません</span>' + fam : pre && pre.kind === "pend" && !w.need ? yen(w.bal) + "（仮・カルテの残金の確認待ち）" + fam : h && w.need ? (typeof w.st === "number" ? yen(w.bal) + "（カルテの残金）" : '<span class="warn">まだ登録されていません</span>') + fam : h ? yen(w.bal) + fam : '<span class="warn">残金を記録する方がいません（患者番号を確認してください）</span>').concat(nxt, "</div>") + (pre && (pre.kind !== "maybe" || wPreOpen) && !w.need ? wPreHtml(pre) : "") + wPreMsg + (w.famBuy && k.wOwn === void 0 ? '<div class="warn" style="margin-top:6px">家族カードの方のカード購入です。下の「Wellnessカード購入」の欄で、どちらのカードにするかを選んでください。</div>' : "") + (w.need ? wStartHtml(w) : w.after < 0 && w.diff < 0 ? '<div class="warn">残金が足りません（'.concat(yen(-w.after), " 不足）。このまま確定するとマイナスで記録します。").concat(!k.wHolder ? "家族カードで払うときは「別の方のカードで払う」に、カードに書いてある代表者の番号を入れてください。" : "", "</div>") : "") + (wEdit ? '<div class="row" style="margin-top:6px;align-items:center"><label class="fld" for="wHolderIn" style="margin:0">今回使うカードの患者番号（家族カードは、カードに書いてある代表者の番号）</label><input id="wHolderIn" class="pid num" type="text" inputmode="numeric" value="'.concat(esc(k.wHolder || ""), '" style="max-width:160px"><button type="button" id="wHolderOk">決定</button><button type="button" id="wHolderClr">元に戻す</button></div>') : '<button type="button" class="mini" id="wHolderEdit">別の方のカードで払う</button>'.concat(k.wHolder ? ' <button type="button" class="mini" id="wHolderClr">元のカードに戻す</button>' : ""));
     if (sm) {
       if (!h || !w.diff && !hasCard(h)) {
         sm.hidden = true;
@@ -4028,6 +4089,38 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       k.wStart = 0;
       drawWel();
       drawKai();
+    } else if (b.id === "wPreShow") {
+      wPreOpen = true;
+      drawWel();
+      setTimeout(() => {
+        const i = $("wPreIn");
+        if (i) i.focus();
+      }, 30);
+    } else if (b.id === "wPreOk") {
+      const inp = $("wPreIn"), t = String(inp.value).normalize("NFKC").replace(/[,，円¥\s]/g, "");
+      inp.setCustomValidity("");
+      if (!/^\d+$/.test(t)) {
+        inp.setCustomValidity("カルテの残金を数字で入れてください（0円のときは 0）");
+        inp.reportValidity();
+        return;
+      }
+      const pid = b.dataset.pid;
+      b.disabled = true;
+      wPreMsg = '<p class="note">登録しています…</p>';
+      drawWel();
+      call("wRegister", { pid, amount: +t, staff: k.staff || "" }).then((r) => {
+        if (r.ok) {
+          wPend.pending = (wPend.pending || []).filter((x) => x.pid !== pid);
+          const h = byPid.get(pid);
+          wPreMsg = '<p class="okt" style="margin:6px 0 0">'.concat(esc(pnName(pid, h ? h.name : "")), "のWellness残金を登録しました（今の残金 ").concat(yen(r.balance), "）</p>");
+          wPreOpen = false;
+        } else wPreMsg = '<p class="warn" style="margin:6px 0 0">登録できませんでした：'.concat(esc(r.error || ""), "</p>");
+        drawKai();
+        if (curView === "kai") drawWait();
+      }).catch(() => {
+        wPreMsg = '<p class="warn" style="margin:6px 0 0">サーバーにつながりません。つながってからもう一度押してください</p>';
+        drawKai();
+      });
     } else if (b.id === "wStartRedo") {
       delete k.wStart;
       drawWel();
@@ -4068,6 +4161,12 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     if (!w.famBuy) return "";
     const c = w.c, rp = byPid.get(normPid(c.wown));
     return '<div class="wstart '.concat(k.wOwn === void 0 ? "" : "ok", '" style="margin-top:10px"><div><b>').concat(esc(pnName(c.pid, c.name)), "は家族カード（代表：").concat(esc(pnName(c.wown, rp ? rp.name : "")), "）の方です。</b>今回買うカードはどちらにしますか？</div>") + '<div class="row chips" style="margin-top:8px"><button type="button" data-wown="0" class="'.concat(k.wOwn === false ? "on" : "", '" aria-pressed="').concat(k.wOwn === false, '">代表者のカードに足す</button><button type="button" data-wown="1" class="').concat(k.wOwn === true ? "on" : "", '" aria-pressed="').concat(k.wOwn === true, '">ご本人のカードを新しく作る</button></div>') + (k.wOwn === true ? '<p class="note" style="margin:6px 0 0">ご本人のカードを0円から作り、この購入分を入れます。確定すると家族カードから外れます（代表者の残金はそのまま。家族カードで払いたいときは「別の方のカードで払う」で代表者を選べます）。</p>' : "") + "</div>";
+  }
+  let wPreOpen = false, wPreMsg = "";
+  function wPreHtml(x) {
+    const h = x.h, nm = esc(pnName(h.pid, h.name || "")), fam = k && normPid(k.pid) !== h.pid ? "（家族カード・代表者の残金として登録します）" : "";
+    const head = x.kind === "pend" ? "<b>".concat(nm, "はカルテの残金の確認待ちです</b>（").concat(esc(fmtMD(x.p.since)), "の会計で「あとで入れる」・今の仮の残金 ").concat(yen(x.p.balance), "）。カルテの残金（").concat(esc(fmtMD(x.p.since)), "の会計の前）を入れて「登録」を押すと、その日からの利用を差し引いた残金になります。") : x.kind === "need" ? "<b>".concat(nm, "はWellnessカードをお持ちの方ですが、残金がまだ登録されていません。</b>施術中などにカルテの残金を確認して、ここで登録しておくと会計がスムーズです").concat(fam, "。") : "<b>".concat(nm, "のWellnessカードの残金を登録します</b>").concat(fam, "。カルテに書いてある今の残金を入れてください。");
+    return '<div class="wstart'.concat(x.kind === "maybe" ? " ok" : "", '" style="margin-top:8px"><div>').concat(head, '</div><div class="row" style="margin-top:8px;align-items:center;gap:8px"><input id="wPreIn" class="num" type="text" inputmode="numeric" autocomplete="off" placeholder="例：12000" aria-label="カルテの残金（円）" style="max-width:180px"><span>円</span><button type="button" id="wPreOk" data-pid="').concat(esc(h.pid), '">登録</button></div></div>');
   }
   function wStartMissing() {
     try {
@@ -4366,6 +4465,8 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     k._kubOrig = k.kubun;
     k._hkOrig = k.hoken;
     kKubOpen = false;
+    wPreOpen = false;
+    wPreMsg = "";
     AMT.forEach((key) => {
       if (!k.pay[key]) k.pay[key] = "現金";
     });
@@ -4431,7 +4532,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   function drawWait() {
     const w = rows.filter((r) => r.status === "受付");
     const done = rows.filter((r) => r.status !== "受付");
-    $("waitList").innerHTML = (w.length ? w.map((r) => '<button type="button" data-id="'.concat(esc(r.id), '" class="').concat(selId === r.id ? "on" : "").concat(azOfRow(r).length ? " azwait" : "", '"><b>').concat(esc(pnName(r.pid, r.name)), "</b>").concat(azOfRow(r).length ? '<span class="azbadge">預り金あり</span>' : "").concat(docOf(r.pid).sign.length ? '<span class="azbadge sg">レセサイン</span>' : "").concat(docOf(r.pid).req.length ? '<span class="azbadge rq">領収書</span>' : "", "<small>").concat(esc(r.time), " 受付・").concat(esc(modeLabel(r))).concat(r.staff ? "・" + esc(r.staff) : "").concat(r._pending ? "・未送信" : "", "</small></button>")).join("") : '<p class="note">会計待ちの方はいません。</p>') + (done.length ? '<details style="margin-top:12px"><summary class="note">会計済み '.concat(done.length, "人（直すとき）</summary>").concat(done.map((r) => '<button type="button" data-id="'.concat(esc(r.id), '" class="').concat(selId === r.id ? "on" : "", '"><b>').concat(esc(pnName(r.pid, r.name)), "</b><small>").concat(esc(r.kaikeiTime || r.time), " 会計済</small></button>")).join(""), "</details>") : "");
+    $("waitList").innerHTML = (w.length ? w.map((r) => '<button type="button" data-id="'.concat(esc(r.id), '" class="').concat(selId === r.id ? "on" : "").concat(azOfRow(r).length ? " azwait" : "", '"><b>').concat(esc(pnName(r.pid, r.name)), "</b>").concat(azOfRow(r).length ? '<span class="azbadge">預り金あり</span>' : "").concat(docOf(r.pid).sign.length ? '<span class="azbadge sg">レセサイン</span>' : "").concat(wNeedBadge(r.pid) ? '<span class="azbadge wl">Wellness残金 未登録</span>' : "").concat(docOf(r.pid).req.length ? '<span class="azbadge rq">領収書</span>' : "", "<small>").concat(esc(r.time), " 受付・").concat(esc(modeLabel(r))).concat(r.staff ? "・" + esc(r.staff) : "").concat(r._pending ? "・未送信" : "", "</small></button>")).join("") : '<p class="note">会計待ちの方はいません。</p>') + (done.length ? '<details style="margin-top:12px"><summary class="note">会計済み '.concat(done.length, "人（直すとき）</summary>").concat(done.map((r) => '<button type="button" data-id="'.concat(esc(r.id), '" class="').concat(selId === r.id ? "on" : "", '"><b>').concat(esc(pnName(r.pid, r.name)), "</b><small>").concat(esc(r.kaikeiTime || r.time), " 会計済</small></button>")).join(""), "</details>") : "");
   }
   $("waitList").onclick = (e) => {
     const b = e.target.closest("button[data-id]");
@@ -5241,6 +5342,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         wPend.unregistered = r.unregistered || 0;
         wPend.at = Date.now();
         if (curView === "close") drawWPend();
+        if (curView === "kai") {
+          drawWait();
+          if (k) drawWel();
+        }
       }
     } catch (e) {
     }
@@ -5827,12 +5932,17 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     try {
       const r = await call("docAlerts", { force: !!force });
       if (r.ok) {
-        docs = { sign: r.sign || [], req: r.req || [], errors: r.errors || [], at: r.at || "", loaded: true, busy: false };
+        docs = { sign: r.sign || [], req: r.req || [], errors: r.errors || [], at: r.at || "", loaded: true, busy: false, off: !!r.off };
       } else docs.errors = [r.error || "読み込めませんでした"];
     } catch (e) {
       docs.errors = ["サーバーにつながりません"];
     }
     docs.busy = false;
+    {
+      const tb = document.querySelector('#tabs button[data-v="docs"]');
+      if (tb) tb.hidden = !!docs.off || !docs.loaded;
+    }
+    if (docs.off && curView === "docs") show("uke");
     drawDocBits();
   }
   const docOf = (pid) => {
