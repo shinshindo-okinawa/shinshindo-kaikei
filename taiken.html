@@ -183,7 +183,8 @@ button.hkc-jb{border:2px solid #c62828;color:#b01f1f}button.hkc-jb.on{background
 .aflt{display:grid;gap:10px;padding:4px 0 12px}.afr .fld{display:block;margin:0 0 4px;font-size:14px;color:var(--sub)}.aflt input.num{max-width:96px;text-align:center}
 .asum{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:4px 0 8px}.big2{font-size:26px}.asort select{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);padding:4px 8px;background:#fff}
 .analist{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
-.arow{display:grid;grid-template-columns:52px 1fr auto;gap:6px 10px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line)}.arow.sel{background:#f1f7ff}
+/* 分析タブのリストの行（会計画面の金額欄も .arow なので、分析タブの中だけに効かせる） */
+#v-ana .arow{display:grid;grid-template-columns:52px 1fr auto;gap:6px 10px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line)}#v-ana .arow.sel{background:#f1f7ff}
 .achk{display:flex;align-items:center;justify-content:center;min-height:48px;cursor:pointer}.achk input{width:26px;height:26px}
 .anm{font-weight:700;font-size:16px}.ameta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px;color:var(--sub);margin-top:2px;align-items:center}
 .adays b{color:var(--ink);font-size:16px}.adays.ng b{color:var(--red)}.aep{color:#b01f1f;font-weight:700}
@@ -196,7 +197,7 @@ table.aeff td{white-space:normal;vertical-align:top}table.aeff .r{text-align:rig
 .aelist{list-style:none;margin:0;padding:0}.aelist li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 0;border-bottom:1px dashed var(--line)}.aelist li .anm{min-width:180px}
 .aelist button.on{background:#2e7d4f;color:#fff;border-color:#2e7d4f}
 #anaPrint{display:none}
-@media (max-width:860px){.arow{grid-template-columns:52px 1fr}.aside2{grid-column:2;text-align:left}}
+@media (max-width:860px){#v-ana .arow{grid-template-columns:52px 1fr}#v-ana .aside2{grid-column:2;text-align:left}}
 @media print{body.anaprint *{visibility:hidden!important}body.anaprint #anaPrint,body.anaprint #anaPrint *{visibility:visible!important}
  body.anaprint #anaPrint{display:block!important;position:absolute;left:0;top:0;width:100%;font-size:11pt;color:#000}
  #anaPrint h1{font-size:15pt;margin:0 0 4pt}#anaPrint table{border-collapse:collapse;width:100%}#anaPrint th,#anaPrint td{border:1px solid #555;padding:3pt 4pt;text-align:left}#anaPrint td:nth-last-child(-n+3){text-align:center;width:26pt}}
