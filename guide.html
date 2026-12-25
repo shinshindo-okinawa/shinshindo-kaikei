@@ -112,7 +112,7 @@ mark{background:var(--yel);color:#101418;padding:0 4px;border-radius:4px}
 .scroll{overflow-x:auto;scrollbar-width:none}
 </style>
 <nav id="nav"><div class="scroll">
-<a href="#flow">1日の流れ</a><a href="#start">業務スタート前</a><a href="#uketsuke">受付</a><a href="#kaikei">会計</a><a href="#kiroku">本日の記録</a><a href="#wellness">Wellness</a><a href="#kakunin">入力の確認</a><a href="#raiin">最終来院・再患</a><a href="#shorui">書類</a><a href="#bunseki">分析・声掛け</a><a href="#shime">締め</a><a href="#help">こんなときは</a><a href="#practice">練習</a><a href="#trouble">困ったとき</a><a href="#solved">解決したこと</a>
+<a href="#flow">1日の流れ</a><a href="#start">業務スタート前</a><a href="#uketsuke">受付</a><a href="#kaikei">会計</a><a href="#kiroku">本日の記録</a><a href="#wellness">Wellness</a><a href="#kakunin">入力の確認</a><a href="#raiin">最終来院・再患</a><a href="#namae">名前の変更</a><a href="#shorui">書類</a><a href="#bunseki">分析・声掛け</a><a href="#shime">締め</a><a href="#help">こんなときは</a><a href="#practice">練習</a><a href="#trouble">困ったとき</a><a href="#solved">解決したこと</a>
 </div></nav>
 
 <style>
@@ -405,6 +405,25 @@ ul.pt li{margin-bottom:8px}
 </div>
 </section>
 
+<section class="band" id="namae">
+<div class="two">
+<div>
+<h2>名前が変わった方（結婚・家族の事情など）</h2>
+<p class="lead">会計入力では「変わった」という記録だけを残します。マスタの氏名は、後日スタッフが顧客管理データで直します。患者番号は変えません。</p>
+</div>
+<div>
+<ul class="pt">
+<li><b>受け付ける</b>：受付で患者様を選ぶ（会計画面・顧客一覧からでも可）→ <span class="ub">名前が変わった</span> → 新しい氏名・フリガナを入れ、理由・保険証・受け付けた人を選ぶ → <span class="ub">名前の変更を記録する</span> を2回押す。</li>
+<li><b>記録したあと</b>：マスタの直し方（患者番号、B列の氏名、C列のフリガナを何から何へ）が出ます。保険証が変わった方は、レセコンの患者情報も変わった日から切り替えてください。</li>
+<li><b>マスタを直すまで</b>：その方を選ぶと「名前の変更を受付済み（マスタの変更待ち）」と出ます。新しい名前で検索しても出てきます。タブは「顧客一覧（名前の変更 1）」のように件数つきになります。</li>
+<li><b>マスタを直したら</b>：顧客一覧の <span class="ub">患者様の一覧を最新にする</span> を押すと、自動で「変更済み」になります。</li>
+<li><b>間違えたとき</b>：顧客一覧の「名前の変更」の欄で <span class="ub">取り消す</span> を2回押します。同じ方をもう一度受け付けると、前の受付は取り消しになって置きかわります。</li>
+<li>記録は顧客管理データの非表示シート「管理者確認_名前の変更」に残ります（受付日時・今の名前・新しい名前・理由・保険証・担当・状態）。</li>
+</ul>
+</div>
+</div>
+</section>
+
 <section class="band" id="bunseki">
 <div class="two">
 <div>
@@ -584,6 +603,7 @@ const help=[
 {k:"支払い",t:"商品券を一部だけ使う",d:"会計で「＋ 心身堂商品券を使う」→ 商品券の額 → 残りの支払い方法"},
 {k:"受付",t:"物販だけ・Wellnessカードを買うだけの方",d:"受付の種類を「購入のみ（物販・カード）」→「購入の会計へ進む」。名前がわからなくても入れられる"},
 {k:"受付",t:"新患の患者番号がまだ決まっていない",d:"番号なしで受付・会計してよい。決まったら本日の記録の番号欄か、締めタブの案内欄で入れる"},
+{k:"受付",t:"結婚などで名前が変わった",d:"受付でその方を選んで「名前が変わった」→ 新しい名前などを入れて記録。マスタは後日スタッフが直す（患者番号は変えない）"},
 {k:"受付",t:"前の日の分を入れ忘れた",d:"画面の上の日付をその日に変えて、受付・会計する。終わったら日付を今日に戻す"},
 {k:"直す",t:"受付で来院区分（新患・既存・再患）や保険（健康保険・自賠責・労災・自費診療）を間違えた",d:"会計の画面の「来院区分・保険を直す」で選び直し、「会計を確定する」。会計済みなら本日の記録の「直す」から同じように直せる。レセコンに入れたあとなら、レセコンも直して「レセコン」をもう一度押す"},
 {k:"直す",t:"会計の金額や支払い方法を間違えた",d:"本日の記録の「直す」→ 直して「会計を確定する」。レセコンに入れたあとなら、レセコンも直して「レセコン」をもう一度押す"},

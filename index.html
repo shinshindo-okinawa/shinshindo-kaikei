@@ -203,6 +203,15 @@ table.aeff td{white-space:normal;vertical-align:top}table.aeff .r{text-align:rig
 .apre.on,.apre.on b,.apre.on small{color:var(--ink)}.apre.on .apn{color:#1f5fbf}
 .abar2 .albl{font-size:13px;color:var(--sub)}
 .wlist{font-size:14px;margin:2px 0 4px;color:var(--sub)}.wlist b{color:var(--ink);font-size:15px}.wlist .wtag{display:inline-block;background:#2e7d4f;color:#fff;border-radius:6px;padding:0 6px;margin-right:6px;font-size:12px;font-weight:700}.wlist .wown{margin-left:4px;font-size:12px}
+.ncb{min-height:40px;font-size:14px;padding:4px 12px;border-color:#b26a00;color:#8a5200;background:#fff8ec}
+.ncw{margin:6px 0;padding:6px 10px;border-radius:8px;background:#fff4d6;border:1px solid #e7b94b;font-size:14px}
+.ncbox{margin:10px 0;padding:12px 14px;border:2px solid #e7b94b;border-radius:12px;background:#fffdf6}.ncbox h3{margin:0 0 6px;font-size:17px}.ncbox.done{border-color:#2e7d4f;background:#f2fbf5}
+.ncbox .fld{margin-top:8px}.ncchk{margin:8px 0 0;padding:6px 10px;background:#fff4d6;border-radius:8px}
+.ncsteps{margin:4px 0 0;padding-left:22px;line-height:1.7}.ncsteps li{margin:2px 0}
+.nclist{margin:0 0 14px;padding:10px 14px;border:1px solid var(--line,#ddd);border-radius:12px;background:#fffdf6}.nclist h3{margin:0 0 6px;font-size:16px}
+.ncrow{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid #eee}.ncrow .kn{margin-left:4px;color:var(--sub)}
+.nclist button.arm{border-color:#c62828;color:#c62828;background:#fff1f1}
+.ncacts{display:flex;gap:6px;flex-wrap:nowrap}.ncacts button{white-space:nowrap}
 
 .badge{display:inline-block;background:var(--yel);color:#101418;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;min-height:0;border:0}
 .badge.bad{background:var(--red);color:#fff}
@@ -310,7 +319,7 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
   <button class="on" data-v="uke">受付</button>
   <button data-v="kai" id="tabKai">会計</button>
   <button data-v="list">本日の記録</button>
-  <button data-v="cust">顧客一覧</button>
+  <button data-v="cust" id="tabCust">顧客一覧</button>
   <button data-v="close">締め・販売データ反映</button>
   <button data-v="cal">入力の確認</button>
   <button data-v="docs" hidden>書類（サイン・領収書）</button>
@@ -457,6 +466,7 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
 
 <section class="view" id="v-cust">
  <div class="msg" id="custMsg" role="status"></div>
+ <div id="custNc"></div>
  <div class="dupbox" id="dups"></div>
  <div class="edit" id="editBox" hidden></div>
  <label class="fld" for="cq">顧客を探す（患者番号・氏名・フリガナ）</label>
@@ -989,6 +999,14 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         custDay = today;
         saveCustNow();
       } else if (r.custDelta) applyDelta(r.custDelta);
+      if (r.nameChg) {
+        nameChg = r.nameChg;
+        ls.set("ssd-nc", nameChg);
+        setTimeout(() => {
+          drawTabsNC();
+          ncAutoCheck();
+        }, 0);
+      }
       mode = r.mode;
       day = r.day || {};
       wOn = !!r.wellnessOn;
@@ -1178,6 +1196,193 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     };
   };
   const cById = (id) => byCid.get(id);
+  const NC_WAIT = "マスタの変更待ち", NC_DONE = "変更済み";
+  let nameChg = ls.get("ssd-nc", []), ncOpen = "", ncWhere = "", ncF = {}, ncArm = false, ncBusy = false, ncErr = "", ncDone = null, ncShow = "", ncDelArm = "";
+  const ncWait = (pid) => {
+    const p = normPid(pid || "");
+    return p ? nameChg.find((x) => x.state === NC_WAIT && x.pid === p) || null : null;
+  };
+  const ncWaitN = () => nameChg.filter((x) => x.state === NC_WAIT).length;
+  const NC_REASON = ["結婚", "離婚", "家族の事情", "その他"], NC_CARD = ["変わった", "変わっていない", "まだ確認していない"];
+  function ncGuide(x) {
+    return '<ol class="ncsteps"><li>顧客管理データの<b>「マスタ」</b>シートで、患者番号 <b>'.concat(esc(x.pid), "</b> の行を探す</li>") + "<li><b>B列（氏名）</b>を「".concat(esc(x.oldName), "」→「<b>").concat(esc(x.name), "</b>」に直す</li>") + (x.kana && x.kana !== x.oldKana ? "<li><b>C列（フリガナ）</b>を「".concat(esc(x.oldKana || "（空欄）"), "」→「<b>").concat(esc(x.kana), "</b>」に直す</li>") : "") + (x.card === "変わった" ? "<li>保険証が変わっています。レセコンの患者情報（氏名・保険）も".concat(x.when ? esc(fmtMD(x.when)) + "から" : "変わった日から", "切り替える</li>") : x.card === "まだ確認していない" ? "<li>次の来院で新しい保険証を確認する（変わっていたらレセコンも切り替える）</li>" : "") + '<li>直したら、会計入力の「顧客一覧」で「患者様の一覧を最新にする」を押す → この記録が自動で「変更済み」になります</li></ol><p class="note" style="margin:4px 0 0">ほかの列（番号・生年月日など）は変えません。記録は顧客管理データの非表示シート「管理者確認_名前の変更」に残っています。</p>';
+  }
+  function ncNotice(pid) {
+    const x = ncWait(pid);
+    return x ? '<div class="ncw">名前の変更を受付済み：「'.concat(esc(x.oldName), "」→「<b>").concat(esc(x.name), "</b>」（マスタの変更待ち・").concat(esc(fmtMD(x.at.slice(0, 10))), "受付）</div>") : "";
+  }
+  function ncBtn(c, where) {
+    if (!c || c.src !== "M" || !c.pid) return "";
+    return '<button type="button" class="ncb" data-ncopen="'.concat(esc(c.pid), '" data-ncw="').concat(where, '">名前が変わった</button>');
+  }
+  function ncFormHtml(where) {
+    if (ncDone && ncDone.where === where) return '<div class="ncbox done"><b>名前の変更を記録しました（マスタはまだ変わっていません）</b><p class="note" style="margin:4px 0">後日、次のとおりマスタを直してください。</p>'.concat(ncGuide(ncDone.x), '<div class="row" style="margin-top:8px"><button type="button" data-ncclose="1">閉じる</button></div></div>');
+    if (!ncOpen || ncWhere !== where) return "";
+    const c = byPid.get(ncOpen);
+    if (!c) return "";
+    const w = ncWait(ncOpen), chip = (key, v) => '<button type="button" class="'.concat(ncF[key] === v ? "on" : "", '" data-ncset="').concat(key, '" data-ncv="').concat(esc(v), '" aria-pressed="').concat(ncF[key] === v, '">').concat(esc(v), "</button>");
+    const miss = [!String(ncF.name || "").trim() && "新しい氏名", normName(ncF.name) === normName(c.name) && String(ncF.kana || "").trim() === String(c.kana || "").trim() && "今と違う名前", !ncF.reason && "理由", !ncF.card && "保険証", !ncF.staff && "担当"].filter(Boolean);
+    return '<div class="ncbox"><h3>名前の変更を受け付ける：No.'.concat(esc(c.pid), "　").concat(esc(c.name), " 様</h3>") + '<p class="note" style="margin:0 0 8px">ここでは「変わった」という記録だけを残します。<b>マスタの氏名はまだ変わりません</b>。後日、スタッフがマスタで直します。</p>' + (w ? '<p class="warn" style="margin:0 0 8px">すでに「'.concat(esc(w.name), "」への変更を受け付けています。記録すると、前の受付は取り消しになり、こちらに置きかわります。</p>") : "") + '<div class="row" style="gap:12px"><div><label class="fld" for="nc-name">新しい氏名</label><input id="nc-name" data-ncin="name" type="text" value="'.concat(esc(ncF.name || ""), '" style="width:220px" autocomplete="off"></div>') + '<div><label class="fld" for="nc-kana">新しいフリガナ</label><input id="nc-kana" data-ncin="kana" type="text" value="'.concat(esc(ncF.kana || ""), '" style="width:220px" autocomplete="off"></div></div>') + '<div class="fld">理由</div><div class="row chips">'.concat(NC_REASON.map((v) => chip("reason", v)).join(""), "</div>") + '<div class="fld">保険証</div><div class="row chips">'.concat(NC_CARD.map((v) => chip("card", v)).join(""), "</div>") + '<div class="row" style="gap:12px"><div><label class="fld" for="nc-when">変わった日（わかれば・保険証の切り替え日）</label><input id="nc-when" data-ncin="when" type="date" value="'.concat(esc(ncF.when || ""), '"></div>') + '<div style="flex:1;min-width:220px"><label class="fld" for="nc-memo">メモ（あれば）</label><input id="nc-memo" data-ncin="memo" type="text" value="'.concat(esc(ncF.memo || ""), '" placeholder="例：以前の領収書は旧姓のままでよい" style="width:100%"></div></div>') + '<div class="fld">受け付けた人</div><div class="row chips">'.concat(STAFF.map((v) => chip("staff", v)).join(""), "</div>") + (miss.length ? '<p class="warn" style="margin:8px 0 0">'.concat(miss.map((m) => m === "今と違う名前" ? "今と同じ名前です" : m + "を" + (m === "新しい氏名" ? "入れて" : "選んで") + "ください").join("・"), "</p>") : "") + (ncErr ? '<p class="warn" style="margin:8px 0 0">'.concat(esc(ncErr), "</p>") : "") + (ncArm && !miss.length ? '<p class="ncchk">「'.concat(esc(c.name), "」→「<b>").concat(esc(String(ncF.name).trim()), "</b>」").concat(ncF.kana ? "（" + esc(String(ncF.kana).trim()) + "）" : "", "・").concat(esc(ncF.reason), "・保険証").concat(esc(ncF.card), " で記録します。よろしければ、もう一度押してください。</p>") : "") + '<div class="row" style="margin-top:10px;gap:8px"><button type="button" data-ncclose="1">やめる</button><button type="button" class="on" data-ncgo="1" '.concat(ncBusy || miss.length ? "disabled" : "", ">").concat(ncBusy ? "送信中…" : ncArm && !miss.length ? "この内容で記録する" : "名前の変更を記録する", "</button></div></div>");
+  }
+  function ncRedraw() {
+    if (ncWhere === "u" || ncDone && ncDone.where === "u") drawUke();
+    if (ncWhere === "k" || ncDone && ncDone.where === "k") drawKai();
+    if (curView === "cust") drawCust();
+    drawTabsNC();
+  }
+  function drawTabsNC() {
+    const t = $("tabCust");
+    if (t) {
+      const n = ncWaitN();
+      t.textContent = n ? "顧客一覧（名前の変更 ".concat(n, "）") : "顧客一覧";
+    }
+  }
+  let ncChecking = false;
+  async function ncAutoCheck() {
+    if (ncChecking) return;
+    const w = nameChg.filter((x) => x.state === NC_WAIT);
+    if (!w.some((x) => {
+      const m = byPid.get(x.pid);
+      return m && m.src === "M" && normName(m.name) === normName(x.name);
+    })) return;
+    ncChecking = true;
+    try {
+      const r = await call("nameList", {});
+      if (r.ok) {
+        nameChg = r.list;
+        ls.set("ssd-nc", nameChg);
+        ncRedraw();
+      }
+    } catch (e) {
+    } finally {
+      ncChecking = false;
+    }
+  }
+  async function ncAct(e) {
+    const b = e.target.closest("button");
+    if (!b) return false;
+    if (b.dataset.ncopen) {
+      const c = byPid.get(normPid(b.dataset.ncopen));
+      if (!c) return true;
+      ncOpen = c.pid;
+      ncWhere = b.dataset.ncw;
+      ncDone = null;
+      ncArm = false;
+      ncErr = "";
+      const w = ncWait(c.pid);
+      ncF = { name: c.name, kana: c.kana || "", reason: "", card: "", when: "", memo: "", staff: "" };
+      if (w) Object.assign(ncF, { name: w.name, kana: w.kana });
+      ncRedraw();
+      setTimeout(() => {
+        const el = $("nc-name");
+        if (el) {
+          el.focus();
+          el.select && el.select();
+        }
+      }, 30);
+      return true;
+    }
+    if (b.dataset.ncclose) {
+      ncOpen = "";
+      ncWhere = "";
+      ncDone = null;
+      ncArm = false;
+      ncErr = "";
+      drawUke();
+      if (k) drawKai();
+      if (curView === "cust") drawCust();
+      return true;
+    }
+    if (b.dataset.ncset) {
+      ncF[b.dataset.ncset] = ncF[b.dataset.ncset] === b.dataset.ncv ? "" : b.dataset.ncv;
+      ncArm = false;
+      ncErr = "";
+      ncRedraw();
+      return true;
+    }
+    if (b.dataset.ncgo) {
+      if (ncBusy) return true;
+      if (!ncArm) {
+        ncArm = true;
+        ncRedraw();
+        return true;
+      }
+      ncBusy = true;
+      ncRedraw();
+      try {
+        const r = await call("nameChange", { pid: ncOpen, name: ncF.name, kana: toKata(String(ncF.kana || "").trim()), reason: ncF.reason, card: ncF.card, when: ncF.when, memo: ncF.memo, staff: ncF.staff });
+        if (!r.ok) throw new Error(r.error);
+        nameChg = r.list;
+        ls.set("ssd-nc", nameChg);
+        ncDone = { where: ncWhere, x: Object.assign({ card: ncF.card, when: ncF.when }, r.row) };
+        ncOpen = "";
+        ncArm = false;
+        ncErr = "";
+      } catch (err) {
+        ncErr = "記録できませんでした：" + (netErr(err) ? "サーバーにつながりません。通信が戻ってからもう一度押してください" : err.message);
+        ncArm = false;
+      } finally {
+        ncBusy = false;
+        const w = ncDone ? ncDone.where : ncWhere;
+        ncWhere = w;
+        ncRedraw();
+        if (!ncOpen) ncWhere = "";
+      }
+      return true;
+    }
+    if (b.dataset.ncshow) {
+      ncShow = ncShow === b.dataset.ncshow ? "" : b.dataset.ncshow;
+      drawCust();
+      return true;
+    }
+    if (b.dataset.ncdel) {
+      if (ncDelArm !== b.dataset.ncdel) {
+        ncDelArm = b.dataset.ncdel;
+        drawCust();
+        return true;
+      }
+      ncDelArm = "";
+      try {
+        const r = await call("nameCancel", { id: b.dataset.ncdel });
+        if (!r.ok) throw new Error(r.error);
+        nameChg = r.list;
+        ls.set("ssd-nc", nameChg);
+        $("custMsg").innerHTML = "名前の変更の受付を取り消しました";
+      } catch (err) {
+        $("custMsg").innerHTML = '<span class="warn">取り消せませんでした：'.concat(esc(netErr(err) ? "サーバーにつながりません" : err.message), "</span>");
+      }
+      ncRedraw();
+      return true;
+    }
+    return false;
+  }
+  function ncInput(e) {
+    const el = e.target;
+    if (!el.dataset || !el.dataset.ncin) return;
+    e.stopPropagation();
+    ncF[el.dataset.ncin] = el.value;
+    if (ncArm) {
+      ncArm = false;
+    }
+    const box = el.closest(".ncbox");
+    if (!box) return;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = ncFormHtml(ncWhere);
+    const nb = tmp.firstElementChild;
+    if (!nb) return;
+    box.querySelectorAll("p.warn,p.ncchk").forEach((x) => x.remove());
+    const btn = box.querySelector("[data-ncgo]"), nbtn = nb.querySelector("[data-ncgo]");
+    nb.querySelectorAll("p.warn").forEach((x) => {
+      if (!/すでに/.test(x.textContent)) btn.parentNode.before(x);
+    });
+    btn.disabled = nbtn.disabled;
+    btn.textContent = nbtn.textContent;
+  }
+  function ncListHtml() {
+    const w = nameChg.filter((x) => x.state === NC_WAIT), d = nameChg.filter((x) => x.state === NC_DONE);
+    if (!w.length && !d.length) return "";
+    return '<div class="nclist"><h3>名前の変更 '.concat(w.length ? '<span class="warn">マスタの変更待ち '.concat(w.length, "件</span>") : "（変更待ちはありません）", "</h3>") + (w.length ? '<p class="note" style="margin:0 0 6px">顧客管理データの「マスタ」で氏名・フリガナを直してください。直したあとに下の「患者様の一覧を最新にする」を押すと、自動で「変更済み」になります。</p>' : "") + w.map((x) => '<div class="ncrow"><div><b>No.'.concat(esc(x.pid), "</b>　").concat(esc(x.oldName), " → <b>").concat(esc(x.name), "</b>").concat(x.kana ? '<span class="kn">（'.concat(esc(x.kana), "）</span>") : "", '<div class="note">').concat(esc(x.reason || ""), "・保険証").concat(esc(x.card || "—")).concat(x.when ? "・" + esc(fmtMD(x.when)) + "から" : "", "・").concat(esc(fmtMD(x.at.slice(0, 10))), " ").concat(esc(x.staff || ""), "受付").concat(x.memo ? "・" + esc(x.memo) : "", "</div>").concat(ncShow === x.id ? ncGuide(x) : "", "</div>") + '<div class="row ncacts"><button type="button" data-ncshow="'.concat(esc(x.id), '">').concat(ncShow === x.id ? "閉じる" : "マスタの直し方", '</button><button type="button" class="').concat(ncDelArm === x.id ? "arm" : "", '" data-ncdel="').concat(esc(x.id), '">').concat(ncDelArm === x.id ? "本当に取り消す" : "取り消す", "</button></div></div>")).join("") + (d.length ? '<details style="margin-top:6px"><summary>変更済み（最近30日・'.concat(d.length, "件）</summary>").concat(d.map((x) => '<div class="note">No.'.concat(esc(x.pid), "　").concat(esc(x.oldName), " → ").concat(esc(x.name), "（").concat(esc(fmtMD((x.doneAt || x.at).slice(0, 10))), " マスタで確認）</div>")).join(""), "</details>") : "") + "</div>";
+  }
   const findC = (q) => {
     const n = normName(q);
     if (!n) return [];
@@ -1195,7 +1400,14 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       }
       if (c._n.includes(n) || c._k && c._k.includes(kk)) (c.src === "L" ? b : a).push(c);
     }
-    return ex.concat(pre, a, b);
+    const out = ex.concat(pre, a, b);
+    nameChg.forEach((x) => {
+      if (x.state !== NC_WAIT) return;
+      const c = byPid.get(x.pid);
+      if (!c || out.includes(c)) return;
+      if (normName(x.name).includes(n) || x.kana && toKata(normName(x.kana)).includes(kk)) out.push(c);
+    });
+    return out;
   };
   const cInfo = (c) => c ? c.src === "N" ? "新患（患者番号まだ）" : c.src === "L" ? "以前の患者様（台帳）・会計のときにマスタへ「再患」として追加" : c.src === "M" ? [c.tanto && "初回担当：".concat(c.tanto), c.hoken && "マスタ：".concat(c.hoken), c.prepaid && "Wellnessカードあり", c.first && "初回：".concat(c.first)].filter(Boolean).join("／") : "無料相談で登録した方（患者番号なし）" : "";
   let daySrv = { staff: "", resv: "" }, dsEdit = false, dsMsg = "";
@@ -1588,7 +1800,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     hn.hidden = u.hoken === "健康保険";
     hn.textContent = u.hoken === "自費診療" ? "自費診療のみの方です（会計では自己負担金を使いません）。" : "".concat(u.hoken, "は基本的に窓口負担がありません。健康保険を併用した場合のみ、会計で自己負担金を入力します。");
     const c = u.cid && cById(u.cid);
-    $("csel").innerHTML = c ? '<div class="selbar"><span>選択中：'.concat(c.pid ? "<b>No." + esc(c.pid) + "</b>　" : "（番号なし）").concat(esc(c.name), ' 様</span><span class="kn">').concat(esc(c.kana), '</span><button type="button" id="unsel">選択を解除</button></div>') : "";
+    $("csel").innerHTML = c ? '<div class="selbar"><span>選択中：'.concat(c.pid ? "<b>No." + esc(c.pid) + "</b>　" : "（番号なし）").concat(esc(c.name), ' 様</span><span class="kn">').concat(esc(c.kana), "</span>").concat(ncBtn(c, "u"), '<button type="button" id="unsel">選択を解除</button></div>') + ncNotice(c.pid) + ncFormHtml("u") : ncDone && ncDone.where === "u" ? ncFormHtml("u") : "";
     let info = "";
     if (c) info = cInfo(c);
     else if (u.pid) {
@@ -1644,9 +1856,16 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   $("csel").onclick = (e) => {
     if (e.target.id === "unsel") {
       u.cid = null;
+      if (ncWhere === "u") {
+        ncOpen = "";
+        ncWhere = "";
+      }
       drawUke();
+      return;
     }
+    ncAct(e);
   };
+  $("csel").addEventListener("input", ncInput);
   const setUFields = () => {
     $("pid").value = u.pid || "";
     $("pname").value = u.name || "";
@@ -1895,6 +2114,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const S = isS(k), B = isB(k), c = cById(k.cid);
     if (B) $("k-head").innerHTML = '<div class="kname">'.concat(esc(pnName(k.pid, k.name)), '</div><div class="note">購入のみ（来院数には入れません・売上には入ります）</div>');
     else $("k-head").innerHTML = '<div class="kname">'.concat(esc(pnName(k.pid, k.name)), '</div><div class="note">').concat(k.pid ? "" : S ? "番号なし・" : '<span class="warn">患者番号まだ（あとで「本日の記録」で入力）</span>・').concat(S ? "無料相談のみ" : esc(k.kubun) + (k.newR ? "（" + esc(k.newR) + "）" : "") + (k.reR ? "（" + esc(k.reR) + "）" : "") + " " + hkTag(k.hoken)).concat(k.chk.tojitsu ? "・当日予約" : "").concat(!S && k.kubun === "新患" && k.birth ? "・" + esc(k.birth) + "（" + ageOf(k.birth) + "歳）" : "").concat(!S && k.kubun === "新患" && k.sex ? "・" + esc(k.sex) : "").concat(k.isNew || !c && k.pid ? "・<b>新患（会計でマスタに追加）</b>" : "").concat(c && c.src === "M" && c.prepaid ? "・Wellnessカードあり" : "", "</div>");
+    {
+      const kc = k.pid ? byPid.get(normPid(k.pid)) : null;
+      $("k-head").insertAdjacentHTML("beforeend", (kc && kc.src === "M" && !B ? '<div style="margin-top:4px">'.concat(ncBtn(kc, "k"), "</div>") : "") + ncNotice(k.pid) + ncFormHtml("k"));
+    }
     {
       const lp = needLast(k.cid, k.pid, k.date || date, k.id, () => {
         if (curView === "kai" && k) drawKai();
@@ -2661,6 +2884,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   });
   let editId = "";
   function drawCust() {
+    {
+      const el = $("custNc");
+      if (el) el.innerHTML = ncFormHtml("c") + ncListHtml();
+    }
     const temps = customers.filter((c) => c.src === "T");
     const sug = temps.map((t) => {
       const tn = normName(t.name);
@@ -2669,7 +2896,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("dups").innerHTML = "<h3>無料相談で登録した方（患者番号なし）</h3>" + (temps.length ? sug.map(({ t, ms }) => '<div class="dupg"><span>'.concat(esc(t.name), " 様").concat(t.kana ? " " + esc(t.kana) : "", "</span>").concat(ms.length ? ms.map((m) => '<button data-link="'.concat(esc(t.cid), '" data-pid="').concat(esc(m.pid), '">患者番号 ').concat(esc(m.pid), "（").concat(esc(m.name), " 様）につなぐ</button>")).join("") : '<span class="note">マスタに同じ氏名の方はまだいません</span>', '<button data-edit="').concat(esc(t.cid), '">直す／番号でつなぐ</button></div>')).join("") : '<p class="note" style="margin:0">いません。</p>') + '<p class="note" style="margin:8px 0 0">あとで患者番号ができたら、「つなぐ」でマスタの方とひとつにします（患者番号と氏名の一致が必要です）。</p>';
     const q = $("cq").value;
     const list = normName(q) ? findC(q) : custSorted || (custSorted = customers.filter((c) => c.src === "M").sort((a, b) => (b.last || "").localeCompare(a.last || "") || +b.pid - +a.pid));
-    $("custBody").innerHTML = list.slice(0, custShow).map((c) => '<tr><td class="num">'.concat(esc(c.pid || "—"), "</td><td>").concat(esc(c.name), '</td><td class="kn">').concat(esc(c.kana), "</td><td>").concat(esc(c.tanto || ""), "</td><td>").concat(c.hoken ? hkTag(c.hoken) : "").concat(c.prepaid ? "・カード" : "", '</td><td class="r num">').concat(c.visits || 0, '</td><td class="num">').concat(esc(c.last || "—"), "</td><td>").concat(c.src === "T" ? '<button data-edit="'.concat(esc(c.cid), '">直す</button>') : "", "</td></tr>")).join("") || '<tr><td colspan="8">見つかりません</td></tr>';
+    $("custBody").innerHTML = list.slice(0, custShow).map((c) => '<tr><td class="num">'.concat(esc(c.pid || "—"), "</td><td>").concat(esc(c.name), '</td><td class="kn">').concat(esc(c.kana), "</td><td>").concat(esc(c.tanto || ""), "</td><td>").concat(c.hoken ? hkTag(c.hoken) : "").concat(c.prepaid ? "・カード" : "", '</td><td class="r num">').concat(c.visits || 0, '</td><td class="num">').concat(esc(c.last || "—"), "</td><td>").concat(c.src === "T" ? '<button data-edit="'.concat(esc(c.cid), '">直す</button>') : ncBtn(c, "c"), "</td></tr>")).join("") || '<tr><td colspan="8">見つかりません</td></tr>';
     $("custNote").innerHTML = (list.length > custShow ? "".concat(list.length, "人中").concat(custShow, '人を表示しています。 <button type="button" id="custMore">さらに50人表示</button> ') : "".concat(list.length, "人")) + '<br>マスタの方の氏名・住所などは、これまでどおり顧客管理データ（CSV→マスタを更新）で直してください。来院回数は会計入力での回数です。台帳の方（以前の患者様）は、検索したときだけ表示します。 <button type="button" id="custRefresh">患者様の一覧を最新にする</button>';
     const e = editId && cById(editId);
     const eb = $("editBox");
@@ -2680,9 +2907,18 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     custShow = 50;
     drawCust();
   }, 150);
+  $("v-cust").addEventListener("input", ncInput, true);
   $("v-cust").addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.dataset.ncopen || b.dataset.ncclose || b.dataset.ncset || b.dataset.ncgo || b.dataset.ncshow || b.dataset.ncdel) {
+      if (b.dataset.ncopen) setTimeout(() => {
+        const el = $("custNc");
+        if (el) el.scrollIntoView({ block: "start" });
+      }, 40);
+      await ncAct(e);
+      return;
+    }
     const msg = (t) => {
       $("custMsg").innerHTML = t;
     }, emsg = (t) => {
@@ -3476,6 +3712,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     }
     b.disabled = false;
   }
+  $("k-head").addEventListener("click", (e) => {
+    ncAct(e);
+  });
+  $("k-head").addEventListener("input", ncInput);
   $("u-last").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-saikan]");
     if (!b) return;
