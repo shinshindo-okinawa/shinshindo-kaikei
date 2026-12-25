@@ -202,6 +202,7 @@ table.aeff td{white-space:normal;vertical-align:top}table.aeff .r{text-align:rig
  #anaPrint h1{font-size:15pt;margin:0 0 4pt}#anaPrint table{border-collapse:collapse;width:100%}#anaPrint th,#anaPrint td{border:1px solid #555;padding:3pt 4pt;text-align:left}#anaPrint td:nth-last-child(-n+3){text-align:center;width:26pt}}
 .apre.on,.apre.on b,.apre.on small{color:var(--ink)}.apre.on .apn{color:#1f5fbf}
 .abar2 .albl{font-size:13px;color:var(--sub)}
+.wlist{font-size:14px;margin:2px 0 4px;color:var(--sub)}.wlist b{color:var(--ink);font-size:15px}.wlist .wtag{display:inline-block;background:#2e7d4f;color:#fff;border-radius:6px;padding:0 6px;margin-right:6px;font-size:12px;font-weight:700}.wlist .wown{margin-left:4px;font-size:12px}
 
 .badge{display:inline-block;background:var(--yel);color:#101418;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;min-height:0;border:0}
 .badge.bad{background:var(--red);color:#fff}
@@ -3672,7 +3673,7 @@ ${(() => {
  <div id="failedBox"></div>
  <div class="lbar"><div class="seg" id="listFilter" role="group" aria-label="表示する記録"></div><p class="note" id="listMsg" aria-live="polite"></p></div>
  <ol class="recs" id="listBody"></ol>
- <p class="note">金額の右のかっこは支払い方法です。レセコン・リピクルに入れ終わったら、その記録の「レセコン」「リピクル」を押してください。健康保険の方は、レセサインをもらったら「レセサイン」を押します（月に1回。同じ月のほかの来院は「○/○済」になります）。請求保留でサインが必要な方には「10月保留 未」のように月ごとのボタンが出ます。サインをもらえたら2回押して完了にします（間違えたら「✓ 10月保留 完了」を2回押すと未完了に戻ります）。印はスプレッドシートに残り、どのiPadでも同じです。もう一度押すと外せます。月ごとの残りは「入力の確認」タブで見られます。</p>
+ <p class="note">金額の右のかっこは支払い方法です。レセコンに来院を登録したら「来院登録」、リピクルの受付一覧を確認したら「受付一覧チェック」を押してください。健康保険の方は、レセサインをもらったら「レセサイン」を押します（月に1回。同じ月のほかの来院は「○/○済」になります）。請求保留でサインが必要な方には「10月保留 未」のように月ごとのボタンが出ます。サインをもらえたら2回押して完了にします（間違えたら「✓ 10月保留 完了」を2回押すと未完了に戻ります）。印はスプレッドシートに残り、どのiPadでも同じです。もう一度押すと外せます。月ごとの残りは「入力の確認」タブで見られます。</p>
 </section>
 
 <section class="view" id="v-cust">
@@ -5588,7 +5589,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   const mkDone = (x) => /^\d{4}-\d{2}-\d{2}/.test(String(x || "")), mkAgain = (x) => !!x && !mkDone(x);
   const reseT = (r) => r.status !== "受付" && !isS(r), repiT = (r) => r.status !== "受付" && (r.mode === "kaikei" || isS(r));
   const signT = (r) => r.status !== "受付" && r.mode === "kaikei" && r.hoken === "健康保険";
-  const MK = { rese: { l: "レセコン", t: reseT }, repi: { l: "リピクル", t: repiT }, sign: { l: "レセサイン", t: signT } };
+  const MK = { rese: { l: "来院登録", t: reseT }, repi: { l: "受付一覧チェック", t: repiT }, sign: { l: "レセサイン", t: signT } };
   const MK_KINDS = ["rese", "repi", "sign"];
   let signM = { month: "", signed: {} };
   const sgKey = (r) => r.pid ? "P" + normPid(r.pid) : "C" + String(r.cid || r.id);
@@ -5685,7 +5686,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       if (res.ok) {
         r[kind] = res.value;
         listMsgT = "";
-        $("listMsg").innerHTML = '<span style="color:#2e7d4f;font-weight:700">'.concat(esc(pnName(r.pid, r.name)), "：").concat(kind === "sign" ? on ? "今月のレセサインをもらった印を付けました（今月のほかの来院も済みになります）" : "今月のレセサインの印を外しました" : MK[kind].l + "を" + (on ? "入力済みにしました" : "未入力に戻しました"), "</span>");
+        $("listMsg").innerHTML = '<span style="color:#2e7d4f;font-weight:700">'.concat(esc(pnName(r.pid, r.name)), "：").concat(kind === "sign" ? on ? "今月のレセサインをもらった印を付けました（今月のほかの来院も済みになります）" : "今月のレセサインの印を外しました" : MK[kind].l + "を" + (on ? "済みにしました" : "まだに戻しました"), "</span>");
       } else {
         r[kind] = old;
         listMsgT = "".concat(MK[kind].l, "の印を付けられませんでした：").concat(res.error || "");
@@ -5738,6 +5739,19 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     if (isS(r) || isB(r)) return "";
     return hkTag(r.hoken || "");
   }
+  function wListHtml(r) {
+    try {
+      if (!wOn || isH(r)) return "";
+      const c = r.pid ? byPid.get(normPid(r.pid)) : cById(r.cid), used = r.wNo ? normPid(r.wNo) : "", paid = wEffect(r) !== 0;
+      const h = (used && paid ? byPid.get(used) : null) || wHolderOf(c);
+      if (!h || !hasCard(h) && !(c && c.prepaid) && !paid) return "";
+      const other = h.pid && normPid(h.pid) !== normPid(r.pid || "");
+      const bal = hasCard(h) ? '<b class="'.concat(h.wbal < 0 ? "warn" : "", '">').concat(yen(h.wbal), "</b>") : '<span class="warn">未登録</span>';
+      return '<div class="wlist"><span class="wtag">Wellness</span>今の残金 '.concat(bal).concat(other ? '<small class="wown">（'.concat(esc(pnName(h.pid, h.name || "")), "のカード").concat(c && c.wown && normPid(c.wown) === normPid(h.pid) ? "・家族カード" : "", "）</small>") : "", "</div>");
+    } catch (e) {
+      return "";
+    }
+  }
   function drawList() {
     const done = rows.filter((r) => r.status !== "受付"), vis = done.filter((r) => !isS(r) && !isB(r) && !isH(r)), cd = calcDay(rows, {});
     const w = rows.length - done.length;
@@ -5755,7 +5769,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("dayBreak").innerHTML = tgt.length ? '<div class="daybk"><section><h3>'.concat(date === ymd(/* @__PURE__ */ new Date()) ? "本日" : "この日", "の合計（項目ごと）</h3><dl>").concat(ITEMS.filter(([key]) => itT[key]).map(([key, l]) => "<dt>".concat(esc(l), "</dt><dd>").concat(yen(itT[key]), "</dd>")).join(""), '<dt class="tt">合計</dt><dd class="tt">').concat(yen(all), "</dd></dl></section>") + "<section><h3>支払い方法ごと</h3><dl>".concat(PAYS.filter((q) => pyT[q]).map((q) => "<dt>".concat(q).concat(q === "商品券" ? "（売上に含めない）" : q === "Wellness" ? "カード" : "", "</dt><dd>").concat(yen(pyT[q]), "</dd>")).join(""), '<dt class="tt">売上（現金＋クレジット）</dt><dd class="tt">').concat(yen((pyT["現金"] || 0) + (pyT["クレジット"] || 0)), "</dd></dl></section></div>") : "";
     $("failedBox").innerHTML = failed.length ? '<div class="dupbox"><h3>送信できなかった記録（内容を直して送り直すか、取り消してください）</h3>'.concat(failed.map((q, i) => '<div class="dupg"><span>'.concat(esc(q.data.visit ? pnName(q.data.visit.pid, q.data.visit.name) + "（" + (q.data.visit.time || "") + "）" : q.action), '</span><span class="warn" style="font-size:14px">').concat(esc(q.error), '</span><button data-fix="').concat(i, '">直して送り直す</button><button data-drop="').concat(i, '">取り消す</button></div>')).join(""), "</div>") : "";
     const fb = (f, l) => '<button type="button" data-lf="'.concat(f, '" class="').concat(listF === f ? "on" : "", '" aria-pressed="').concat(listF === f, '">').concat(l, "</button>");
-    $("listFilter").innerHTML = (fromCal ? '<button type="button" data-lf="cal">‹ カレンダーに戻る</button>' : "") + fb("all", "すべて（".concat(rows.length, "）")) + fb("rese", "レセコン未入力（".concat(mkLeft("rese"), "）")) + fb("repi", "リピクル未入力（".concat(mkLeft("repi"), "）")) + fb("sign", "レセサイン未（".concat(mkLeft("sign"), "）"));
+    $("listFilter").innerHTML = (fromCal ? '<button type="button" data-lf="cal">‹ カレンダーに戻る</button>' : "") + fb("all", "すべて（".concat(rows.length, "）")) + fb("rese", "来院登録（".concat(mkLeft("rese"), "）")) + fb("repi", "受付一覧チェック（".concat(mkLeft("repi"), "）")) + fb("sign", "レセサイン未（".concat(mkLeft("sign"), "）"));
     $("listMsg").innerHTML = listMsgT ? '<span class="warn">'.concat(esc(listMsgT), "</span>") : $("listMsg").innerHTML;
     const shown = listF === "all" ? rows : rows.filter((r) => MK[listF].t(r) && !mkOK(r, listF));
     $("listBody").innerHTML = shown.map((r) => {
@@ -5768,7 +5782,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         if (!MK[kind].t(r)) return "";
         const d = mkDone(r[kind]), busy = r._mk === kind, by = kind === "sign" && !d && !busy ? signBy(r) : "";
         if (by) return '<span class="mk on by" title="同じ月の '.concat(fmtMD(by), ' の来院でもらっています">✓ レセサイン ').concat(fmtMD(by), "済</span>");
-        return '<button type="button" class="mk '.concat(d ? "on" : "", '" data-mk="').concat(kind, '" data-id="').concat(esc(r.id), '" aria-pressed="').concat(d, '" ').concat(busy ? "disabled" : "", ">").concat(busy ? "送信中…" : d ? "✓ " + MK[kind].l + " 済" : MK[kind].l + (kind === "sign" ? " 未" : " 未入力"), "</button>");
+        return '<button type="button" class="mk '.concat(d ? "on" : "", '" data-mk="').concat(kind, '" data-id="').concat(esc(r.id), '" aria-pressed="').concat(d, '" ').concat(busy ? "disabled" : "", ">").concat(busy ? "送信中…" : d ? "✓ " + MK[kind].l + " 済" : MK[kind].l + (kind === "sign" ? " 未" : ""), "</button>");
       };
       const tgs = MK_KINDS.filter((kind) => MK[kind].t(r)), isDone = tgs.length && tgs.every((kind) => mkOK(r, kind));
       const again = mkAgain(r.rese) && r.rese !== "送信中" ? '<div class="warn" style="font-size:14px;margin-top:4px">レセコンに入れたあとで会計を直しました。レセコンの内容を確認して、もう一度「レセコン」を押してください</div>' : "";
@@ -5785,7 +5799,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
         })()).join("");
       };
       const hb = holdB(), marks = tgs.length || hb ? '<div class="mks">'.concat(mkB("rese")).concat(mkB("repi")).concat(mkB("sign")).concat(hb, "</div>") : "";
-      return '<li class="rec '.concat(isDone ? "done" : "", '"><div class="tm">').concat(esc(r.time)).concat(st ? "<br>" + st : "", "</div>") + '<div><div class="who">'.concat(pid, '<span class="nm">').concat(esc(r.name), "</span>").concat(hokenBadge(r), '<span class="meta">担当 ').concat(esc(r.staff || "—"), "・").concat(esc(kb), "</span>").concat(flags, "</div>").concat(itemsHtml(r)).concat(ck ? '<div class="ck">'.concat(esc(ck), "</div>") : "").concat(again, "</div>") + '<div class="rt"><div class="sum">'.concat(r.status === "受付" || isS(r) ? "—" : yen(sum(r))).concat(kn ? "<small>うち商品券 ".concat(yen(kn), "</small>") : "", "</div>").concat(marks).concat(act, "</div></li>");
+      return '<li class="rec '.concat(isDone ? "done" : "", '"><div class="tm">').concat(esc(r.time)).concat(st ? "<br>" + st : "", "</div>") + '<div><div class="who">'.concat(pid, '<span class="nm">').concat(esc(r.name), "</span>").concat(hokenBadge(r), '<span class="meta">担当 ').concat(esc(r.staff || "—"), "・").concat(esc(kb), "</span>").concat(flags, "</div>").concat(wListHtml(r)).concat(itemsHtml(r)).concat(ck ? '<div class="ck">'.concat(esc(ck), "</div>") : "").concat(again, "</div>") + '<div class="rt"><div class="sum">'.concat(r.status === "受付" || isS(r) ? "—" : yen(sum(r))).concat(kn ? "<small>うち商品券 ".concat(yen(kn), "</small>") : "", "</div>").concat(marks).concat(act, "</div></li>");
     }).join("") || '<li class="rec"><div></div><div>'.concat(listF === "all" ? "まだ受付がありません" : listF === "sign" ? "レセサインがまだの方はいません" : MK[listF].l + "に入れていない記録はありません", "</div></li>");
   }
   $("v-list").addEventListener("click", (e) => {
