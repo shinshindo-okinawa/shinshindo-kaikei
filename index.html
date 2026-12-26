@@ -217,6 +217,7 @@ table.aeff td{white-space:normal;vertical-align:top}table.aeff .r{text-align:rig
 .lnsum{margin:4px 0 8px}
 .extbox{padding:4px 0}.extsteps{margin:4px 0 0;padding-left:22px;line-height:1.8}.extsteps li{margin:2px 0}
 #anaExt .primary2{background:var(--ink);color:#fff;font-weight:700;min-height:48px}#anaExt .arm{background:var(--red,#c62828);color:#fff;border-color:var(--red,#c62828);font-weight:700;min-height:48px}
+#v-ana .ask{font-size:13px;padding:0 6px;border-radius:6px;background:#eef4ff;color:#1f3a6e}#v-ana .ask.ng{background:#fdecea;color:#b01f1f;font-weight:700}#v-ana .ask.may{background:#fff4d6;color:#7a5200}
 
 .badge{display:inline-block;background:var(--yel);color:#101418;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;min-height:0;border:0}
 .badge.bad{background:var(--red);color:#fff}
@@ -1729,16 +1730,25 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     return lastCache[key];
   }
   const SHORT = { hoken: "自己負担金", jihi: "自由診療", shinkyu: "鍼灸", buppan: "物販・テープ", card: "Wellnessカード購入" };
+  const saikanDay = (ymd2) => {
+    const [y, m, d] = ymd2.split("-").map(Number), ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1, dim = new Date(ny, nm, 0).getDate();
+    return ny + "-" + String(nm).padStart(2, "0") + "-" + String(Math.min(d, dim)).padStart(2, "0");
+  };
+  const isSaikan = (last, day2) => !!last && day2 >= saikanDay(last);
+  const saikanUpTo = (day2) => {
+    const [y, m, d] = day2.split("-").map(Number), dim = new Date(y, m, 0).getDate(), dimP = new Date(y, m - 1, 0).getDate();
+    return d >= dim || d >= dimP ? 31 : d;
+  };
   function visitNoteHtml(r, ctx) {
     if (!r || r.loading || r.err) return "";
-    const cur = date.slice(0, 7), prevM = (() => {
+    const day2 = ctx && ctx.date || date, cur = day2.slice(0, 7), prevM = (() => {
       const [y, m] = cur.split("-").map(Number);
       return m === 1 ? y - 1 + "-12" : y + "-" + String(m - 1).padStart(2, "0");
     })();
     let last = "", over = false, maybe = false;
     if (r.found && r.days != null) {
       last = "最終来院日 <b>".concat(esc(fmtDW(r.date)), "</b>・未来院 <b>").concat(r.days, "日</b>");
-      over = r.days >= 30;
+      over = isSaikan(r.date, day2);
     } else if (r.lastMonth) {
       const mo = +r.lastMonth.slice(5);
       last = "最終来院日 <b>".concat(r.lastMonth.slice(0, 4), "年").concat(mo, "月</b>（日付は記録なし）");
@@ -1748,8 +1758,12 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const isNew = ctx && (ctx.kubun === "新患" || ctx.kubun === "再患"), canFix = ctx && ctx.kubun === "既存";
     const fix = canFix ? '<button type="button" class="mini" data-saikan="'.concat(ctx.where, '">来院区分を「再患」にする</button>') : "";
     let h = "";
-    if (over) h += '<div class="vnote ng" role="alert"><b>30日以上あいています → 再患です</b>（保険では初検料がかかります）'.concat(canFix ? "。来院区分が「既存」になっています" : "").concat(fix, "</div>");
-    else if (maybe) h += '<div class="vnote may">前回は'.concat(+r.lastMonth.slice(5), "月の来院です。<b>30日以上あいていれば再患です</b>（日付はカルテで確認）").concat(fix, "</div>");
+    if (over && r.found && r.date) h += '<div class="vnote ng" role="alert"><b>'.concat(esc(fmtMD(saikanDay(r.date))), "で翌月の同じ日を過ぎています → 再患です</b>（前回 ").concat(esc(fmtMD(r.date)), "。保険では初検料がかかります）").concat(canFix ? "。来院区分が「既存」になっています" : "").concat(fix, "</div>");
+    else if (over) h += '<div class="vnote ng" role="alert"><b>前回の来院から1か月以上あいています → 再患です</b>（保険では初検料がかかります）'.concat(canFix ? "。来院区分が「既存」になっています" : "").concat(fix, "</div>");
+    else if (maybe) h += '<div class="vnote may">前回は'.concat(+r.lastMonth.slice(5), "月の来院です。<b>").concat((() => {
+      const n = saikanUpTo(day2);
+      return n >= 31 ? "前の月の来院なので再患です" : "".concat(+r.lastMonth.slice(5), "月").concat(n, "日以前の来院なら再患です（").concat(+r.lastMonth.slice(5), "月").concat(n + 1, "日以降なら既存）");
+    })(), "</b>（日付はカルテで確認）").concat(fix, "</div>");
     if (ctx && ctx.hoken === "健康保険" && (ctx.mode || "kaikei") === "kaikei") {
       let nth = 0, from = "", exact = true;
       if (isNew || over) {
@@ -1829,7 +1843,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const lp = !S && who && (who.pid || who.src === "T" || who.src === "N") ? needLast(who.cid, who.pid, date, u.id, () => {
       if (curView === "uke") drawUke();
     }) : null;
-    $("u-last").innerHTML = visitNoteHtml(lp, S || B ? null : { kubun: u.kubun, hoken: u.hoken, mode: "kaikei", where: "u" }) + lastPayHtml(lp);
+    $("u-last").innerHTML = visitNoteHtml(lp, S || B ? null : { kubun: u.kubun, hoken: u.hoken, mode: "kaikei", where: "u", date }) + lastPayHtml(lp);
     $("u-last").hidden = !lp;
     {
       const ud = $("u-doc");
@@ -2132,7 +2146,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       const lp = needLast(k.cid, k.pid, k.date || date, k.id, () => {
         if (curView === "kai" && k) drawKai();
       });
-      $("k-last").innerHTML = visitNoteHtml(lp, isS(k) ? null : { kubun: k.kubun, hoken: k.hoken, mode: k.mode, where: "k" }) + lastPayHtml(lp);
+      $("k-last").innerHTML = visitNoteHtml(lp, isS(k) ? null : { kubun: k.kubun, hoken: k.hoken, mode: k.mode, where: "k", date: k.date || date }) + lastPayHtml(lp);
       $("k-last").hidden = !lp;
     }
     drawWel();
@@ -3947,15 +3961,15 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   })();
   let ana = { data: null, busy: false, err: "", at: "" }, anaTab = "list", anaP = "d10", anaF = null, anaSel = {}, anaSort = "days", anaArm = false, anaMsg = "", anaMemo = "", anaEffOpen = "";
   const ANA_PRE = [
-    { id: "d10", t: "10日以上来院なし", d: "いつものLINE（毎週のCSVでLINE送信リストに入る方）。未来院10〜29日。リストの状況も見られます", f: { dMin: 10, dMax: 29 } },
+    { id: "d10", t: "10日以上来院なし（再患になる前）", d: "いつものLINE。最後の来院から10日以上で、翌月の同じ日（再患になる日）の前の方。リストの状況も見られます", f: { dMin: 10, dMax: 999, sk: "before" } },
     { id: "ep", t: "新患・再患から1〜2回で止まっている", d: "新患・再患のあと1〜2回で来なくなった方（未来院7〜60日）", f: { dMin: 7, dMax: 60, ep: "12" } },
     { id: "drop", t: "来院のペースが落ちた", d: "それまで月2回以上来ていたのに、先月か今月のペースが半分以下になった方（未来院7日以上）", f: { dMin: 7, dMax: 120, drop: true } },
     { id: "reg", t: "毎月来ていたのに今月まだ", d: "前の3か月は毎月来ていて、今月まだ来ていない方（未来院14日以上）", f: { dMin: 14, dMax: 120, reg: true } },
     { id: "wb", t: "Wellness残金がある", d: "Wellnessカードの残金がある方で、未来院14日以上", f: { dMin: 14, dMax: 365, wb: true } },
-    { id: "sleep", t: "休眠（30〜180日）", d: "最後の来院から30日以上（保険では再患）。LINE送信リストでも「休眠」になる日数です", f: { dMin: 30, dMax: 180 } },
+    { id: "sleep", t: "再患になった方（〜180日）", d: "最後の来院の翌月の同じ日を過ぎた方（保険では再患・初検料）。180日まで", f: { dMin: 0, dMax: 180, sk: "after" } },
     { id: "all", t: "すべての方", d: "条件なし。下の「くわしく」で自由に絞り込めます", f: { dMin: 0, dMax: 999 } }
   ];
-  const anaBase = () => ({ dMin: 0, dMax: 999, hoken: "", staff: "", lst: "", lineN: 9, ep: "", drop: false, reg: false, wb: false, age: "", sex: "", book: true });
+  const anaBase = () => ({ sk: "", dMin: 0, dMax: 999, hoken: "", staff: "", lst: "", lineN: 9, ep: "", drop: false, reg: false, wb: false, age: "", sex: "", book: true });
   const anaSetP = (id) => {
     anaP = id;
     anaF = Object.assign(anaBase(), (ANA_PRE.find((x) => x.id === id) || ANA_PRE[0]).f);
@@ -4016,7 +4030,12 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       const drop = before3 >= 2 && prev <= before3 / 2 || avg3 >= 2 && proj != null && proj <= avg3 / 2;
       let ln = LM[x.pid] || null;
       if (ln && ln.status === "再来院" && x.last && ln.back && x.last > ln.back) ln = Object.assign({}, ln, { old: true });
-      return Object.assign(x, { days, approx, cur, prev, avg3, before3, drop, ln });
+      const pm = (() => {
+        const [y, m] = T.split("-").map(Number);
+        return m === 1 ? y - 1 + "-12" : y + "-" + String(m - 1).padStart(2, "0");
+      })();
+      const skDay = x.last ? saikanDay(x.last) : "", sk = x.last ? T >= skDay : x.lastMonth ? x.lastMonth < pm ? true : x.lastMonth === pm ? null : false : false;
+      return Object.assign(x, { days, approx, cur, prev, avg3, before3, drop, ln, skDay, sk });
     });
     return D._p;
   }
@@ -4024,6 +4043,8 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   function anaMatch(x, f) {
     if (x.days == null || x.last === ana.data.today) return false;
     if (x.days < f.dMin || x.days > f.dMax) return false;
+    if (f.sk === "before" && x.sk === true) return false;
+    if (f.sk === "after" && x.sk !== true) return false;
     if (f.hoken) {
       const h = x.hoken;
       if (f.hoken === "健康保険" ? !/健康保険|^保険$/.test(h) : f.hoken === "自費診療" ? !/自費/.test(h) : !/自賠責|労災/.test(h)) return false;
@@ -4124,13 +4145,13 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("anaSum").innerHTML = lineSumHtml() + '<div class="asum"><b class="big2">'.concat(L.length, "人</b><span>").concat(esc(anaCond()), '</span>\n  <label class="asort">並び順 <select id="anaSort"><option value="days"').concat(anaSort === "days" ? " selected" : "", '>未来院日数が長い順</option><option value="dayA"').concat(anaSort === "dayA" ? " selected" : "", '>未来院日数が短い順</option><option value="cnt"').concat(anaSort === "cnt" ? " selected" : "", '>来院回数が多い順</option><option value="pid"').concat(anaSort === "pid" ? " selected" : "", '>患者番号順</option></select></label>\n  <button type="button" id="anaAll">').concat(L.length && ns === L.length ? "選ぶのをやめる" : "全員を選ぶ", "</button></div>");
     $("anaList").innerHTML = L.length ? L.map((x) => {
       const on = !!anaSel[x.pid];
-      return '<li class="arow'.concat(on ? " sel" : "", '"><label class="achk"><input type="checkbox" data-ap="').concat(esc(x.pid), '"').concat(on ? " checked" : "", ' aria-label="').concat(esc(pnName(x.pid, x.name)), 'を選ぶ"></label>\n  <div class="amain"><div class="anm">').concat(esc(pnName(x.pid, x.name))).concat(x.inM ? "" : ' <small class="note">（マスタ未登録）</small>', '</div>\n   <div class="ameta"><span class="adays').concat(x.days >= 30 ? " ng" : "", '">未来院 <b>').concat(x.approx ? "約" : "").concat(x.days, "日</b>（最終来院日 ").concat(lastTxt(x)).concat(x.approx ? "・日付なし" : "", "）</span>").concat(hkTag(/^保険$/.test(x.hoken) ? "健康保険" : /^自費$/.test(x.hoken) ? "自費診療" : x.hoken)).concat(x.staff ? "<span>担当 ".concat(esc(x.staff), "</span>") : "").concat(x.epK && x.epN <= 2 ? '<span class="aep">'.concat(esc(x.epK), "から").concat(x.epN, "回</span>") : "").concat(x.wbal > 0 ? "<span>Wellness ".concat(yen(x.wbal), "</span>") : "").concat(x.age != null ? "<span>".concat(x.age, "歳").concat(x.sex ? "・" + esc(x.sex) : "", "</span>") : "", '</div></div>\n  <div class="aside2">').concat(monthsMini(x)).concat(lnHtml(x), "</div></li>");
+      return '<li class="arow'.concat(on ? " sel" : "", '"><label class="achk"><input type="checkbox" data-ap="').concat(esc(x.pid), '"').concat(on ? " checked" : "", ' aria-label="').concat(esc(pnName(x.pid, x.name)), 'を選ぶ"></label>\n  <div class="amain"><div class="anm">').concat(esc(pnName(x.pid, x.name))).concat(x.inM ? "" : ' <small class="note">（マスタ未登録）</small>', '</div>\n   <div class="ameta"><span class="adays').concat(x.sk === true ? " ng" : "", '">未来院 <b>').concat(x.approx ? "約" : "").concat(x.days, "日</b>（最終来院日 ").concat(lastTxt(x)).concat(x.approx ? "・日付なし" : "", "）</span>").concat(x.sk === true ? '<span class="ask ng">再患</span>' : x.sk === null ? '<span class="ask may">再患かも（日付はカルテで）</span>' : x.skDay ? '<span class="ask">再患になる日 '.concat(fmtMD(x.skDay), "（あと").concat(dayDiff(ana.data.today, x.skDay), "日）</span>") : "").concat(hkTag(/^保険$/.test(x.hoken) ? "健康保険" : /^自費$/.test(x.hoken) ? "自費診療" : x.hoken)).concat(x.staff ? "<span>担当 ".concat(esc(x.staff), "</span>") : "").concat(x.epK && x.epN <= 2 ? '<span class="aep">'.concat(esc(x.epK), "から").concat(x.epN, "回</span>") : "").concat(x.wbal > 0 ? "<span>Wellness ".concat(yen(x.wbal), "</span>") : "").concat(x.age != null ? "<span>".concat(x.age, "歳").concat(x.sex ? "・" + esc(x.sex) : "", "</span>") : "", '</div></div>\n  <div class="aside2">').concat(monthsMini(x)).concat(lnHtml(x), "</div></li>");
     }).join("") : '<li class="note" style="padding:16px">この条件の方はいません。上の条件を変えてみてください。</li>';
     drawAnaBar(L);
   }
   function drawAnaFlt() {
     const f = anaF, ch = (k2, list) => list.map(([v, l]) => '<button type="button" class="'.concat(String(f[k2]) === String(v) ? "on" : "", '" data-af="').concat(k2, '" data-v="').concat(esc(String(v)), '" aria-pressed="').concat(String(f[k2]) === String(v), '">').concat(l, "</button>")).join("");
-    $("anaFlt").innerHTML = '<div class="aflt">\n <div class="afr"><span class="fld">未来院日数</span><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><input id="anaDMin" class="num" type="text" inputmode="numeric" value="'.concat(f.dMin, '" aria-label="何日から"><span>日 〜</span><input id="anaDMax" class="num" type="text" inputmode="numeric" value="').concat(f.dMax, '" aria-label="何日まで"><span>日</span>\n  <span class="row chips">').concat([[7, 29, "7〜29日"], [10, 29, "10〜29日"], [14, 29, "14〜29日"], [30, 90, "30〜90日"], [30, 180, "30〜180日"]].map(([a, b, l]) => '<button type="button" class="'.concat(f.dMin === a && f.dMax === b ? "on" : "", '" data-dr="').concat(a, "-").concat(b, '">').concat(l, "</button>")).join(""), '</span></div></div>\n <div class="afr"><span class="fld">LINE送信リスト</span><div class="row chips">').concat(ch("lst", [["", "問わない"], ["none", "リストにいない方"], ["フォロー中", "フォロー中"], ["休眠", "休眠"], ["除外", "除外"]]), '</div></div>\n <div class="afr"><span class="fld">LINE送信の回数（LINE送信リスト）</span><div class="row chips">').concat(ch("lineN", [[0, "まだ送っていない"], [1, "LINE①まで"], [9, "問わない"]]), '</div></div>\n <div class="afr"><span class="fld">保険</span><div class="row chips">').concat(ch("hoken", [["", "すべて"], ["健康保険", "健康保険"], ["自費診療", "自費診療"], ["自賠責", "自賠責・労災"]]), '</div></div>\n <div class="afr"><span class="fld">担当（最後の来院）</span><div class="row chips">').concat(ch("staff", [["", "すべて"]].concat(STAFF.map((s) => [s, s]))), '</div></div>\n <div class="afr"><span class="fld">年代</span><div class="row chips">').concat(ch("age", [["", "すべて"], [0, "〜19歳"], [20, "20代"], [30, "30代"], [40, "40代"], [50, "50代"], [60, "60代"], [70, "70歳〜"]]), '</div></div>\n <div class="afr"><span class="fld">性別</span><div class="row chips">').concat(ch("sex", [["", "すべて"], ["女", "女性"], ["男", "男性"]]), '</div></div>\n <div class="afr"><span class="fld">予約状況</span><div class="row chips">').concat(ch("book", [[true, "「予約あり」の方は除く"], [false, "除かない"]]), "</div></div>\n </div>");
+    $("anaFlt").innerHTML = '<div class="aflt">\n <div class="afr"><span class="fld">未来院日数</span><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><input id="anaDMin" class="num" type="text" inputmode="numeric" value="'.concat(f.dMin, '" aria-label="何日から"><span>日 〜</span><input id="anaDMax" class="num" type="text" inputmode="numeric" value="').concat(f.dMax, '" aria-label="何日まで"><span>日</span>\n  <span class="row chips">').concat([[7, 999, "7日以上"], [10, 999, "10日以上"], [14, 999, "14日以上"], [0, 90, "90日まで"], [0, 180, "180日まで"]].map(([a, b, l]) => '<button type="button" class="'.concat(f.dMin === a && f.dMax === b ? "on" : "", '" data-dr="').concat(a, "-").concat(b, '">').concat(l, "</button>")).join(""), '</span></div></div>\n <div class="afr"><span class="fld">再患（最後の来院の翌月の同じ日から）</span><div class="row chips">').concat(ch("sk", [["", "問わない"], ["before", "再患になる前"], ["after", "再患になった方"]]), '</div></div>\n <div class="afr"><span class="fld">LINE送信リスト</span><div class="row chips">').concat(ch("lst", [["", "問わない"], ["none", "リストにいない方"], ["フォロー中", "フォロー中"], ["休眠", "休眠"], ["除外", "除外"]]), '</div></div>\n <div class="afr"><span class="fld">LINE送信の回数（LINE送信リスト）</span><div class="row chips">').concat(ch("lineN", [[0, "まだ送っていない"], [1, "LINE①まで"], [9, "問わない"]]), '</div></div>\n <div class="afr"><span class="fld">保険</span><div class="row chips">').concat(ch("hoken", [["", "すべて"], ["健康保険", "健康保険"], ["自費診療", "自費診療"], ["自賠責", "自賠責・労災"]]), '</div></div>\n <div class="afr"><span class="fld">担当（最後の来院）</span><div class="row chips">').concat(ch("staff", [["", "すべて"]].concat(STAFF.map((s) => [s, s]))), '</div></div>\n <div class="afr"><span class="fld">年代</span><div class="row chips">').concat(ch("age", [["", "すべて"], [0, "〜19歳"], [20, "20代"], [30, "30代"], [40, "40代"], [50, "50代"], [60, "60代"], [70, "70歳〜"]]), '</div></div>\n <div class="afr"><span class="fld">性別</span><div class="row chips">').concat(ch("sex", [["", "すべて"], ["女", "女性"], ["男", "男性"]]), '</div></div>\n <div class="afr"><span class="fld">予約状況</span><div class="row chips">').concat(ch("book", [[true, "「予約あり」の方は除く"], [false, "除かない"]]), "</div></div>\n </div>");
   }
   function drawAnaBar(L) {
     const sel = L.filter((x) => anaSel[x.pid]), D = ana.data;
@@ -4140,9 +4161,9 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const L = anaRows(), sel = L.filter((x) => anaSel[x.pid]), P = sel.length ? sel : L;
     if (!P.length) return;
     const M = ana.data.months.slice(-4);
-    $("anaPrint").innerHTML = "<h1>再来院フォローのリスト　".concat(esc(anaCond()), "</h1><p>").concat(esc(ana.data.today), " 作成・").concat(P.length, "人　（未来院日数は最後の来院から。月ごとの来院回数は ").concat(M.map((m) => +m.slice(5) + "月").join("・"), "）</p>\n <table><thead><tr><th>No.</th><th>お名前</th><th>最終来院日</th><th>未来院日数</th><th>保険</th><th>担当</th><th>月ごとの来院</th><th>LINE送信リスト</th><th>LINE①</th><th>反応</th><th>予約状況</th></tr></thead><tbody>").concat(P.map((x) => {
+    $("anaPrint").innerHTML = "<h1>再来院フォローのリスト　".concat(esc(anaCond()), "</h1><p>").concat(esc(ana.data.today), " 作成・").concat(P.length, "人　（未来院日数は最後の来院から。月ごとの来院回数は ").concat(M.map((m) => +m.slice(5) + "月").join("・"), "）</p>\n <table><thead><tr><th>No.</th><th>お名前</th><th>最終来院日</th><th>未来院日数</th><th>再患</th><th>保険</th><th>担当</th><th>月ごとの来院</th><th>LINE送信リスト</th><th>LINE①</th><th>反応</th><th>予約状況</th></tr></thead><tbody>").concat(P.map((x) => {
       const s = lnState(x);
-      return "<tr><td>".concat(esc(x.pid), "</td><td>").concat(esc(x.name), "</td><td>").concat(lastTxt(x), "</td><td>").concat(x.approx ? "約" : "").concat(x.days, "日</td><td>").concat(esc(x.hoken), "</td><td>").concat(esc(x.staff), "</td><td>").concat(x.cnt.slice(-4).join("・"), "</td><td>").concat(s === "none" ? "いない" : esc(s), "</td><td>").concat(x.ln && !x.ln.old && x.ln.sent1 ? fmtMD(x.ln.sent1) : "□", "</td><td>□</td><td>□</td></tr>");
+      return "<tr><td>".concat(esc(x.pid), "</td><td>").concat(esc(x.name), "</td><td>").concat(lastTxt(x), "</td><td>").concat(x.approx ? "約" : "").concat(x.days, "日</td><td>").concat(x.sk === true ? "再患" : x.sk === null ? "？" : x.skDay ? fmtMD(x.skDay) + "〜" : "", "</td><td>").concat(esc(x.hoken), "</td><td>").concat(esc(x.staff), "</td><td>").concat(x.cnt.slice(-4).join("・"), "</td><td>").concat(s === "none" ? "いない" : esc(s), "</td><td>").concat(x.ln && !x.ln.old && x.ln.sent1 ? fmtMD(x.ln.sent1) : "□", "</td><td>□</td><td>□</td></tr>");
     }).join(""), "</tbody></table>");
     document.body.classList.add("anaprint");
     setTimeout(() => {
@@ -4233,7 +4254,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       var _a, _b;
       return (a[4] === b[4] ? 0 : a[4] === "新しくリストへ" ? -1 : 1) || ((_a = b[3]) != null ? _a : -1) - ((_b = a[3]) != null ? _b : -1);
     });
-    el.innerHTML = '<div class="extbox"><h3 class="anah" style="margin-top:4px">毎週の抽出（レセコンCSVの代わり）</h3>\n  <p class="note" style="margin:0 0 8px">レセコンの「10日以上来院なし」CSVの代わりに、会計入力の記録（2026年12月1日から）で作ります。列はCSVと同じなので、LINE送信リストの取り込み（週間記録・取込履歴・取り消し・休眠の判定）はそのまま使えます。</p>\n  <div class="kpis"><div class="kpi"><small>抽出日</small><b>'.concat(esc(fmtMD(D.today)), '</b></div><div class="kpi"><small>合計</small><b>').concat(S.total, '人</b></div><div class="kpi"><small>新しくリストへ</small><b>').concat(S.add, '人</b></div><div class="kpi"><small>リストの方（続き）</small><b>').concat(S.keep, '人</b></div></div>\n  <p class="note" style="margin:0 0 6px">入る方：①最後の来院から').concat(D.base, "日〜").concat(D.upper, "日たった方（LINE送信リストの設定「抽出の基準日数」＝").concat(D.base, "）②LINE送信リストでフォロー中・休眠の方で、そのあと来院していない方。来院した方は入りません（会計で ✏再来院日 が入り「再来院」になっています）。").concat(S.noDate ? "会計入力に来院の日付がない方 ".concat(S.noDate, "人は最終来院日を空欄にします（LINE送信リストの ✏最終来院日 はそのまま）。") : "", "</p>\n  ").concat(D.prev ? '<p class="note" style="margin:0 0 8px">前回の取込：'.concat(esc(D.prev.date), "（").concat(esc(D.prev.how || ""), "・").concat(esc(D.prev.n), "人").concat(D.prev.undone ? "・" + esc(D.prev.undone) : "", "）</p>") : "", '\n  <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button type="button" id="extReload">').concat(ext.busy ? "読み込み中…" : "今の記録で作り直す", '</button><button type="button" id="extShow" aria-expanded="').concat(ext.show, '">').concat(ext.show ? "一覧を閉じる" : "一覧を見る（" + S.total + "人）", '</button>\n   <button type="button" id="extWrite" class="').concat(ext.arm ? "arm" : "primary2", '"').concat(ext.busy || !S.total ? " disabled" : "", ">").concat(ext.arm ? "本当に ".concat(S.total, "人を書く（前の貼り付けは消えます）") : "LINE送信リストの「取込（貼り付け用）」に書く", "</button></div>\n  ").concat(ext.arm ? '<p class="warn" style="margin:6px 0 0">「取込（貼り付け用）」に残っている行は消して、この内容に置きかえます。LINE送信リストにはまだ入りません（下の②〜④で取り込みます）。もう一度押してください。</p>' : "", '\n  <p class="amsg" aria-live="polite" style="margin:8px 0">').concat(ext.msg || "", "</p>\n  ").concat(ext.show ? '<div class="scroll"><table class="list aeff"><thead><tr><th>No.</th><th>お名前</th><th>最終来院日</th><th class="r">未来院日数</th><th>区分</th><th>LINE送信リスト</th></tr></thead><tbody>'.concat(I.map((x) => "<tr><td>".concat(esc(x[0]), "</td><td>").concat(esc(x[1]), "</td><td>").concat(x[2] ? fmtMD(x[2]) : x[6] ? "（" + +String(x[6]).slice(5) + "月）" : "—", '</td><td class="r">').concat(x[3] != null ? x[3] + "日" : "—", "</td><td>").concat(esc(x[4]), "</td><td>").concat(esc(x[5] || "いない"), "</td></tr>")).join(""), "</tbody></table></div>") : "", '\n  <h3 class="anah">取り込みの手順（土日・週1回）</h3>').concat(steps, "</div>");
+    el.innerHTML = '<div class="extbox"><h3 class="anah" style="margin-top:4px">毎週の抽出（レセコンCSVの代わり）</h3>\n  <p class="note" style="margin:0 0 8px">レセコンの「10日以上来院なし」CSVの代わりに、会計入力の記録（2026年12月1日から）で作ります。列はCSVと同じなので、LINE送信リストの取り込み（週間記録・取込履歴・取り消し・休眠の判定）はそのまま使えます。</p>\n  <div class="kpis"><div class="kpi"><small>抽出日</small><b>'.concat(esc(fmtMD(D.today)), '</b></div><div class="kpi"><small>合計</small><b>').concat(S.total, '人</b></div><div class="kpi"><small>新しくリストへ</small><b>').concat(S.add, '人</b></div><div class="kpi"><small>リストの方（続き）</small><b>').concat(S.keep, '人</b></div></div>\n  <p class="note" style="margin:0 0 6px">入る方：①最後の来院から').concat(D.base, "日以上たち、<b>再患になる前</b>の方（再患になる日＝最後の来院の翌月の同じ日。").concat(D.base, "日はLINE送信リストの設定「抽出の基準日数」）②LINE送信リストでフォロー中・休眠の方で、そのあと来院していない方。来院した方は入りません（会計で ✏再来院日 が入り「再来院」になっています）。").concat(S.noDate ? "会計入力に来院の日付がない方 ".concat(S.noDate, "人は最終来院日を空欄にします（LINE送信リストの ✏最終来院日 はそのまま）。") : "", "</p>\n  ").concat(D.prev ? '<p class="note" style="margin:0 0 8px">前回の取込：'.concat(esc(D.prev.date), "（").concat(esc(D.prev.how || ""), "・").concat(esc(D.prev.n), "人").concat(D.prev.undone ? "・" + esc(D.prev.undone) : "", "）</p>") : "", '\n  <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button type="button" id="extReload">').concat(ext.busy ? "読み込み中…" : "今の記録で作り直す", '</button><button type="button" id="extShow" aria-expanded="').concat(ext.show, '">').concat(ext.show ? "一覧を閉じる" : "一覧を見る（" + S.total + "人）", '</button>\n   <button type="button" id="extWrite" class="').concat(ext.arm ? "arm" : "primary2", '"').concat(ext.busy || !S.total ? " disabled" : "", ">").concat(ext.arm ? "本当に ".concat(S.total, "人を書く（前の貼り付けは消えます）") : "LINE送信リストの「取込（貼り付け用）」に書く", "</button></div>\n  ").concat(ext.arm ? '<p class="warn" style="margin:6px 0 0">「取込（貼り付け用）」に残っている行は消して、この内容に置きかえます。LINE送信リストにはまだ入りません（下の②〜④で取り込みます）。もう一度押してください。</p>' : "", '\n  <p class="amsg" aria-live="polite" style="margin:8px 0">').concat(ext.msg || "", "</p>\n  ").concat(ext.show ? '<div class="scroll"><table class="list aeff"><thead><tr><th>No.</th><th>お名前</th><th>最終来院日</th><th class="r">未来院日数</th><th>再患になる日</th><th>区分</th><th>LINE送信リスト</th></tr></thead><tbody>'.concat(I.map((x) => "<tr><td>".concat(esc(x[0]), "</td><td>").concat(esc(x[1]), "</td><td>").concat(x[2] ? fmtMD(x[2]) : x[6] ? "（" + +String(x[6]).slice(5) + "月）" : "—", '</td><td class="r">').concat(x[3] != null ? x[3] + "日" : "—", "</td><td>").concat(x[7] ? x[7] <= D.today ? '<b class="warn">再患（' + fmtMD(x[7]) + "〜）</b>" : fmtMD(x[7]) : "—", "</td><td>").concat(esc(x[4]), "</td><td>").concat(esc(x[5] || "いない"), "</td></tr>")).join(""), "</tbody></table></div>") : "", '\n  <h3 class="anah">取り込みの手順（土日・週1回）</h3>').concat(steps, "</div>");
   }
   const alertBox = (t) => {
     anaMsg = '<span class="warn">'.concat(esc(t), "</span>");
