@@ -785,6 +785,22 @@ function readMaster() {
   }
   return { s, list };
 }
+function wMap_() {
+  const s = sheet(SH.M), wc = wCols_(s);
+  if (!wc) return null;
+  const last = s.getLastRow();
+  if (last < 2) return [];
+  const lo = Math.min(wc.bal, wc.own), hi = Math.max(wc.bal, wc.own);
+  const a = s.getRange(2, 1, last - 1, 1).getValues(), w = s.getRange(2, lo, last - 1, hi - lo + 1).getValues(), out = [];
+  a.forEach((r, i) => {
+    const pid = normPid(r[0]);
+    if (!pid) return;
+    const b = w[i][wc.bal - lo], o = normPid(w[i][wc.own - lo]);
+    if ((b === "" || b == null) && !o) return;
+    out.push([pid, b === "" || b == null ? "" : +b, o]);
+  });
+  return out;
+}
 const W_BAL = "Wellness残金", W_OWN = "Wellness共有（代表者の患者番号）", WH = ["日時", "日付", "患者番号", "氏名", "内容", "増減", "残金", "来院ID", "メモ"];
 let WC_ = void 0, WCH_ = null;
 function wCols_(s) {
@@ -1474,6 +1490,7 @@ function ledgerFind_(pid) {
 function doGet() {
   return ContentService.createTextOutput("心身堂 会計入力API");
 }
+const READ_ONLY_ = { ping: 1, dayStatus: 1, signMonth: 1, wPending: 1, monthStatus: 1, lastVisit: 1, docAlerts: 1, azukariList: 1, wMap: 1 };
 function doPost(e) {
   let res;
   try {
@@ -1486,13 +1503,14 @@ function doPost(e) {
     if (!st["APIキー"] || req.key !== st["APIキー"]) throw new Error("この端末は登録されていません（APIキーが違います）");
     const fn = API[req.action];
     if (!fn) throw new Error("不明な操作です: " + req.action);
-    const lock = LockService.getScriptLock();
-    lock.waitLock(2e4);
+    const data = req.data || {}, readOnly = READ_ONLY_[req.action] || req.action === "bootstrap" && !data.withCustomers;
+    const lock = readOnly ? null : LockService.getScriptLock();
+    if (lock) lock.waitLock(2e4);
     try {
-      res = Object.assign({ ok: true }, fn(req.data || {}, st));
+      res = Object.assign({ ok: true }, fn(data, st));
       if (WCH_ && Object.keys(WCH_).length) res.wChanged = WCH_;
     } finally {
-      lock.releaseLock();
+      if (lock) lock.releaseLock();
     }
   } catch (err) {
     res = { ok: false, error: String(err && err.message || err) };
@@ -1678,6 +1696,8 @@ const API = {
   },
   // 毎週の抽出（レセコンCSVの代わり）：write が true なら「取込（貼り付け用）」に書く
   lineExtract: (d, st) => lineExtract_(st, !!d.write),
+  // Wellness残金・家族カードだけを読み直す（会計・受付で方を選んだとき）
+  wMap: (d, st) => ({ ok: true, map: wellnessOn(st) ? wMap_() : null }),
   lineSync: (d, st) => Object.assign({ ok: true }, lineSync_(st, String(d.by || "会計入力を開いたとき"))),
   // 名前の変更を受け付ける（マスタは書きかえない）
   nameChange: (d) => {
@@ -1950,6 +1970,12 @@ const API = {
         res.custCols = CUST_COLS;
         res.custRows = customerRows_();
       } else res.custDelta = customerDelta_(visits);
+      if (wellnessOn(st)) {
+        try {
+          res.wmap = wMap_();
+        } catch (e) {
+        }
+      }
       return res;
     }
     const rows = customerRows_();
@@ -4612,6 +4638,41 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     }
     return r;
   }
+  let wMapAt = 0, wMapBusy = false;
+  function applyWMap(list) {
+    if (!Array.isArray(list)) return 0;
+    const M = {};
+    list.forEach((r) => M[normPid(r[0])] = r);
+    let n = 0;
+    customers.forEach((c) => {
+      if (c.src !== "M" || !c.pid) return;
+      const r = M[normPid(c.pid)], nb = r ? r[1] : "", no = r ? r[2] || "" : "", ob = c.wbal == null ? "" : c.wbal, oo = c.wown || "";
+      if (ob !== nb || oo !== no) {
+        c.wbal = nb;
+        c.wown = no;
+        n++;
+      }
+    });
+    wMapAt = Date.now();
+    if (n) saveCust();
+    return n;
+  }
+  async function wMapLoad(force) {
+    if (!wOn || wMapBusy) return;
+    if (!force && Date.now() - wMapAt < 15e3) return;
+    wMapBusy = true;
+    try {
+      const r = await call("wMap", {});
+      if (r.ok && r.map && applyWMap(r.map)) {
+        if (curView === "kai" && k) drawKai();
+        else if (curView === "uke") drawUke();
+        else if (curView === "list") drawList();
+      }
+    } catch (e) {
+    } finally {
+      wMapBusy = false;
+    }
+  }
   function wChangedApply(r) {
     if (!r || !r.wChanged) return;
     setTimeout(() => wPendLoad(true), 50);
@@ -4795,6 +4856,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
           });
         }, 3e3);
       } else if (r.custDelta) applyDelta(r.custDelta);
+      if (r.wmap) applyWMap(r.wmap);
       if (r.nameChg) {
         nameChg = r.nameChg;
         ls.set("ssdtk-nc", nameChg);
@@ -5543,11 +5605,11 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const isNew = ctx && (ctx.kubun === "新患" || ctx.kubun === "再患"), canFix = ctx && ctx.kubun === "既存";
     const fix = canFix ? '<button type="button" class="mini" data-saikan="'.concat(ctx.where, '">来院区分を「再患」にする</button>') : "";
     let h = "";
-    if (over && r.found && r.date) h += '<div class="vnote ng" role="alert"><b>'.concat(esc(fmtMD(saikanDay(r.date))), "で翌月の同じ日を過ぎています → 再患です</b>（前回 ").concat(esc(fmtMD(r.date)), "。保険では初検料がかかります）").concat(canFix ? "。来院区分が「既存」になっています" : "").concat(fix, "</div>");
-    else if (over) h += '<div class="vnote ng" role="alert"><b>前回の来院から1か月以上あいています → 再患です</b>（保険では初検料がかかります）'.concat(canFix ? "。来院区分が「既存」になっています" : "").concat(fix, "</div>");
+    if (over && r.found && r.date) h += '<div class="vnote ng" role="alert"><b>'.concat(esc(fmtMD(saikanDay(r.date))), "で翌月の同じ日を過ぎています → 再患の目安です</b>（前回 ").concat(esc(fmtMD(r.date)), "。来院区分はスタッフが選んでください）").concat(canFix ? "。来院区分が「既存」になっています" : "").concat(fix, "</div>");
+    else if (over) h += '<div class="vnote ng" role="alert"><b>前回の来院から1か月以上あいています → 再患の目安です</b>（来院区分はスタッフが選んでください）'.concat(canFix ? "。来院区分が「既存」になっています" : "").concat(fix, "</div>");
     else if (maybe) h += '<div class="vnote may">前回は'.concat(+r.lastMonth.slice(5), "月の来院です。<b>").concat((() => {
       const n = saikanUpTo(day2);
-      return n >= 31 ? "前の月の来院なので再患です" : "".concat(+r.lastMonth.slice(5), "月").concat(n, "日以前の来院なら再患です（").concat(+r.lastMonth.slice(5), "月").concat(n + 1, "日以降なら既存）");
+      return n >= 31 ? "前の月の来院なので再患の目安です" : "".concat(+r.lastMonth.slice(5), "月").concat(n, "日以前の来院なら再患の目安です（").concat(+r.lastMonth.slice(5), "月").concat(n + 1, "日以降なら既存）");
     })(), "</b>（日付はカルテで確認）").concat(fix, "</div>");
     if (ctx && ctx.hoken === "健康保険" && (ctx.mode || "kaikei") === "kaikei") {
       let nth = 0, from = "", exact = true;
@@ -5654,6 +5716,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const b = e.target.closest("button");
     if (!b) return;
     const c = cById(b.dataset.c);
+    wMapLoad();
     Object.assign(u, { cid: c.cid, pid: c.pid, name: c.name, kana: c.kana });
     if (c.src === "L" && u.kubun === "既存") u.kubun = "再患";
     setUFields();
@@ -5903,7 +5966,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   }
   $("waitList").onclick = (e) => {
     const b = e.target.closest("button[data-id]");
-    if (b) openKai(b.dataset.id);
+    if (b) {
+      openKai(b.dataset.id);
+      wMapLoad();
+    }
   };
   $("k-empty").onclick = (e) => {
     const b = e.target.closest("button[data-next]");
