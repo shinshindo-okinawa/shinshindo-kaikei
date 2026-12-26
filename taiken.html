@@ -215,6 +215,8 @@ table.aeff td{white-space:normal;vertical-align:top}table.aeff .r{text-align:rig
 .ncacts{display:flex;gap:6px;flex-wrap:nowrap}.ncacts button{white-space:nowrap}
 .aln{margin-top:6px;font-size:13px;line-height:1.45;padding:4px 8px;border-radius:8px;background:#eef4ff;border:1px solid #c9d8f5;color:#1f3a6e;min-width:150px}.aln.none{background:#f6f6f6;border-color:#e3e3e3;color:var(--sub)}.aln.ok{background:#eaf7ef;border-color:#bfe3cc;color:#1d5c37}.aln.gray{background:#f1f1f1;border-color:#ddd;color:#666}.aln.sleep{background:#f4f1fa;border-color:#ddd3ee;color:#4b3b6e}
 .lnsum{margin:4px 0 8px}
+.extbox{padding:4px 0}.extsteps{margin:4px 0 0;padding-left:22px;line-height:1.8}.extsteps li{margin:2px 0}
+#anaExt .primary2{background:var(--ink);color:#fff;font-weight:700;min-height:48px}#anaExt .arm{background:var(--red,#c62828);color:#fff;border-color:var(--red,#c62828);font-weight:700;min-height:48px}
 
 .badge{display:inline-block;background:var(--yel);color:#101418;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;min-height:0;border:0}
 .badge.bad{background:var(--red);color:#fff}
@@ -1673,6 +1675,8 @@ const API = {
     const r = lineAdd_(st, items, reason, String(d.memo || "").trim());
     return Object.assign({ ok: true }, r, { line: lineForAna_(st) });
   },
+  // 毎週の抽出（レセコンCSVの代わり）：write が true なら「取込（貼り付け用）」に書く
+  lineExtract: (d, st) => lineExtract_(st, !!d.write),
   lineSync: (d, st) => Object.assign({ ok: true }, lineSync_(st, String(d.by || "会計入力を開いたとき"))),
   // 名前の変更を受け付ける（マスタは書きかえない）
   nameChange: (d) => {
@@ -2904,6 +2908,95 @@ function lineForAna_(st) {
   }
   return { cols: ["pid", "status", "next", "route", "first", "sent1", "sent2", "react", "resv", "back", "ex", "manual"], list, week };
 }
+const LINE_IMPORT_SH = "取込（貼り付け用）", LINE_IMPORT_LOG = "取込履歴", L_EXTRACT_UPPER = 92;
+function lineSetting_(book, name) {
+  try {
+    const s = book.getSheetByName("設定");
+    const v = s.getRange(1, 1, Math.min(40, s.getLastRow()), 2).getValues();
+    const r = v.find((x) => String(x[0]).trim() === name);
+    return r ? r[1] : "";
+  } catch (e) {
+    return "";
+  }
+}
+const dAdd_ = (ymd, n) => Utilities.formatDate(new Date((/* @__PURE__ */ new Date(ymd + "T12:00:00+09:00")).getTime() + n * 864e5), TZ, "yyyy-MM-dd");
+function lineExtract_(st, write) {
+  if (!lineOn_(st)) throw new Error("設定「再来院フォローとの連携」が「する」になっていません");
+  try {
+    lineSync_(st, "抽出を作るとき");
+  } catch (e) {
+  }
+  const today = Utilities.formatDate(/* @__PURE__ */ new Date(), TZ, "yyyy-MM-dd");
+  const D = anaData_({ months: 7 }, {}), C = {};
+  D.cols.forEach((n, i) => C[n] = i);
+  const P = {};
+  D.people.forEach((r) => P[r[C.pid]] = r);
+  const L = lineRead_(st), base = Math.max(1, +lineSetting_(L.book, "抽出の基準日数") || 10);
+  const lim = dAdd_(today, -base), low = dAdd_(today, -L_EXTRACT_UPPER);
+  const act = {}, seen = {};
+  for (let i = L.rows.length - 1; i >= 0; i--) {
+    const r = L.rows[i];
+    if (seen[r.pid]) continue;
+    seen[r.pid] = 1;
+    const s = r.status || LST.FOLLOW;
+    if (s === LST.FOLLOW || s === LST.SLEEP) act[r.pid] = r;
+  }
+  const M = readMaster(), ms = M.s, mLast = ms.getLastRow(), de = mLast >= 2 ? ms.getRange(2, 4, mLast - 1, 2).getValues() : [], MB = {};
+  M.list.forEach((m) => MB[m.pid] = m);
+  const ymdSlash = (v) => v instanceof Date ? Utilities.formatDate(v, TZ, "yyyy/MM/dd") : String(v || "").trim();
+  const items = [], rows = [], add = (pid, last, kind) => {
+    const m = MB[pid] || {}, e = m.row ? de[m.row - 2] || [] : [], p = P[pid], cnt = p ? p[C.cnt].reduce((a, b) => a + b, 0) : "";
+    const name = m.name || p && p[C.name] || (act[pid] ? act[pid].name : "");
+    rows.push([pid, name, m.kana || "", "", "", String(e[0] || ""), ymdSlash(e[1]), "", cnt === 0 ? "" : cnt, last ? lKey_(last) : ""]);
+    items.push([pid, name, last || "", last ? dDiff_(last, today) : null, kind, act[pid] ? act[pid].status || LST.FOLLOW : "", p ? p[C.lastMonth] : ""]);
+  };
+  const inc = {};
+  D.people.forEach((r) => {
+    const pid = r[C.pid], last = r[C.last];
+    if (!last || !r[C.inM] || last > lim || last < low) return;
+    inc[pid] = 1;
+    add(pid, last, act[pid] ? "リストにいる方（続き）" : "新しくリストへ");
+  });
+  let back = 0;
+  Object.keys(act).forEach((pid) => {
+    if (inc[pid]) return;
+    const r = act[pid], p = P[pid], last = p ? p[C.last] : "";
+    const ref = [r.csv, r.first, r.last].filter(Boolean).sort().pop() || "";
+    if (last && (last > ref || last > lim)) {
+      back++;
+      return;
+    }
+    inc[pid] = 1;
+    add(pid, last && last <= lim ? last : "", "リストにいる方（続き）");
+  });
+  let prev = null;
+  try {
+    const lg = L.book.getSheetByName(LINE_IMPORT_LOG);
+    if (lg && lg.getLastRow() >= 2) {
+      const v = lg.getRange(lg.getLastRow(), 1, 1, 9).getDisplayValues()[0];
+      prev = { at: v[0], date: v[1], n: v[2], how: v[7], undone: v[8] };
+    }
+  } catch (e) {
+  }
+  const stat = { total: rows.length, add: items.filter((x) => x[4] === "新しくリストへ").length, keep: items.filter((x) => x[4] !== "新しくリストへ").length, noDate: items.filter((x) => !x[2]).length, back };
+  const res = { ok: true, today, base, upper: L_EXTRACT_UPPER, stat, items, prev };
+  if (!write) return res;
+  const sh = L.book.getSheetByName(LINE_IMPORT_SH);
+  if (!sh) throw new Error("LINE送信リストに「" + LINE_IMPORT_SH + "」シートがありません");
+  const h = sh.getRange(1, 1, 1, 10).getDisplayValues()[0].map((x) => String(x).replace(/[\s\u3000]/g, ""));
+  if (h[0] !== "患者番号") throw new Error("「" + LINE_IMPORT_SH + "」の1行目が「患者番号…」になっていません");
+  const lastR = sh.getLastRow();
+  if (lastR >= 2) sh.getRange(2, 1, lastR - 1, 10).clearContent();
+  if (rows.length) {
+    if (sh.getMaxRows() < rows.length + 1) sh.insertRowsAfter(sh.getMaxRows(), rows.length + 1 - sh.getMaxRows());
+    sh.getRange(2, 1, rows.length, 1).setNumberFormat("@");
+    sh.getRange(2, 1, rows.length, 10).setValues(rows);
+  }
+  flush_();
+  lineLog_([{ pid: "", name: "", what: "毎週の抽出を「" + LINE_IMPORT_SH + "」に書いた：" + rows.length + "人（新しく " + stat.add + "人・リストにいる方 " + stat.keep + "人）基準 " + base + "日", by: "分析タブ" }]);
+  res.written = rows.length;
+  return res;
+}
 const CALL_SH = "管理者確認_声掛け記録", CALL_H = ["ID", "送信日", "患者番号", "氏名", "方法", "リストの条件", "担当", "返信", "予約", "メモ", "登録日時", "削除"];
 function callSheet_() {
   let s = ss().getSheetByName(CALL_SH);
@@ -3580,6 +3673,11 @@ function switchLineOn() {
   const r = lineSync_(settings(), "連携を始めたとき");
   console.log("連携：する。再来院日を入れた方 " + r.back + "人・予約ありにした方 " + r.resv + "人");
 }
+function checkExtract() {
+  const r = lineExtract_(settings(), false);
+  console.log("抽出日 " + r.today + "・基準 " + r.base + "日：合計 " + r.stat.total + "人（新しくリストへ " + r.stat.add + "人・リストの方（続き） " + r.stat.keep + "人・日付なし " + r.stat.noDate + "人）");
+  console.log("前回の取込：" + (r.prev ? r.prev.date + "（" + r.prev.how + "・" + r.prev.n + "人）" : "なし"));
+}
 
 (function() {
   const { Book } = window.SBENV;
@@ -3608,7 +3706,7 @@ function switchLineOn() {
   };
   const save = () => {
     try {
-      localStorage.setItem(SKEY, JSON.stringify({ v: 5, k: ser(kokyaku), s: ser(sales), h: ser(hold), q: ser(reqb), l: ser(lineb) }));
+      localStorage.setItem(SKEY, JSON.stringify({ v: 6, k: ser(kokyaku), s: ser(sales), h: ser(hold), q: ser(reqb), l: ser(lineb) }));
     } catch (e) {
     }
   };
@@ -3730,6 +3828,12 @@ function switchLineOn() {
     const LG = lineb.insertSheet("LINE登録者");
     LG.d = [["患者番号", "患者様名", "✏LINE登録", "更新日", "✏メモ"]];
     P.forEach((p, i) => LG.d.push([p[0], "練習　" + NM[i], i === 16 ? "未登録" : "登録済み", K(30), ""]));
+    const IM = lineb.insertSheet("取込（貼り付け用）");
+    IM.d = [["患者番号", "患者氏名", "患者フリガナ", "被保険者氏名", "郵便番号", "住所", "生年月日", "電話番号", "回", "最終来院日", "", "CSVをうまく取り込めない時の予備：A2から「値のみ貼り付け」→ メニュー「取込（貼り付け用）シートから取り込む」"]];
+    const SE = lineb.insertSheet("設定");
+    SE.d = [["項目", "値", "説明"], ["抽出の基準日数", 10, "レセコンで抽出している「来院なし」の日数"], ["休眠にする日数", 30, ""]];
+    const IH = lineb.insertSheet("取込履歴");
+    IH.d = [["実行日時", "抽出日", "CSV人数", "新規追加", "更新", "再来院と判定", "休眠へ", "方法", "取消"], [K(13) + " 18:23", K(13), 12, 8, 4, 0, 1, "CSVファイル", ""], [K(6) + " 10:10", K(6), 11, 4, 7, 2, 1, "CSVファイル", ""]];
     const WK = lineb.insertSheet("週間記録");
     WK.d = [
       ["週", "抽出日（土日）", "①② ピックアップ", "①② うち新規", "③ 予約あり", "③ 除外", "③ LINE不可", "③ 送信予定（LINE①）", "④ LINE①送信", "④ LINE②送信", "⑤ 再来院（LINE後）", "⑤ 再来院（予約あり）", "⑤ 再来院（その他）", "⑤ 休眠", "⑥ LINE送信した人数", "⑥ うち来院", "⑥ LINE来院率", "⑥ 全体の再来院率", "✏実施者（土日）", "実施者（月火）"],
@@ -3809,7 +3913,7 @@ function switchLineOn() {
   }
   try {
     const j = JSON.parse(localStorage.getItem(SKEY) || "null");
-    if (j && j.k && j.v === 5) {
+    if (j && j.k && j.v === 6) {
       kokyaku = de(j.k);
       sales = de(j.s);
       hold = de(j.h);
@@ -4112,7 +4216,7 @@ ${(() => {
 </section>
 <section class="view" id="v-ana">
  <div class="calhd"><h2 style="margin:0">分析・再来院フォロー</h2><button type="button" id="anaReload">最新にする</button><span class="note" id="anaAt" aria-live="polite"></span></div>
- <div class="seg anatabs" id="anaTabs" role="tablist"><button type="button" data-at="list" role="tab">リストを作る</button><button type="button" data-at="eff" role="tab">LINEの効果を見る</button></div>
+ <div class="seg anatabs" id="anaTabs" role="tablist"><button type="button" data-at="list" role="tab">リストを作る</button><button type="button" data-at="ext" role="tab">毎週の抽出（CSVの代わり）</button><button type="button" data-at="eff" role="tab">LINEの効果を見る</button></div>
  <div id="anaListPane">
   <h3 class="anah"><span class="stepn">1</span>どの方を探しますか</h3>
   <div class="anapre" id="anaPre" role="group" aria-label="よく使う条件"></div>
@@ -4122,6 +4226,7 @@ ${(() => {
   <ol class="analist" id="anaList"></ol>
   <div class="anabar" id="anaBar"></div>
  </div>
+ <div id="anaExtPane" hidden><div id="anaExt"></div></div>
  <div id="anaEffPane" hidden>
   <div id="anaEffTop"></div>
   <div id="anaEff"></div>
@@ -7764,6 +7869,12 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     });
     $("anaListPane").hidden = anaTab !== "list";
     $("anaEffPane").hidden = anaTab !== "eff";
+    $("anaExtPane").hidden = anaTab !== "ext";
+    if (anaTab === "ext") {
+      drawAnaExt();
+      if (!ext.data && !ext.busy && !ext.err) extLoad();
+      return;
+    }
     if (ana.err) {
       $("anaSum").innerHTML = '<p class="warn">読み込めませんでした：'.concat(esc(ana.err), '　<button type="button" id="anaRetry">もう一度</button></p>');
       $("anaList").innerHTML = "";
@@ -7858,6 +7969,52 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       }).join(""), "</ul></td></tr>") : "");
     }).join(""), '</tbody></table></div>\n  <p class="note">LINE来院率＝LINE①を送った方のうち、送ったあとに来院した方の割合。✏反応・✏予約状況は LINE送信リストに入れた内容です。</p>') : '<p class="note">まだありません。「リストを作る」で方を選んで「LINE送信リストに追加（手動登録）」を押すと、条件ごとにここに集まります。</p>');
   }
+  let ext = { data: null, busy: false, err: "", arm: false, msg: "", show: false };
+  async function extLoad(write) {
+    if (ext.busy) return;
+    ext.busy = true;
+    ext.err = "";
+    if (!write) ext.msg = "";
+    drawAnaExt();
+    try {
+      const r = await call("lineExtract", { write: !!write });
+      if (!r.ok) throw new Error(r.error);
+      ext.data = r;
+      if (write) {
+        ext.msg = '<span class="okt">「取込（貼り付け用）」に '.concat(r.written, "人を書きました（").concat(esc(fmtMD(r.today)), "）。下の②〜④で取り込んでください。</span>");
+        ext.done = true;
+      }
+    } catch (e) {
+      ext.err = String(e.message || e);
+      if (write) ext.msg = '<span class="warn">書けませんでした：'.concat(esc(ext.err), "</span>");
+    }
+    ext.busy = false;
+    ext.arm = false;
+    drawAnaExt();
+  }
+  function drawAnaExt() {
+    const el = $("anaExt");
+    if (!el) return;
+    const D = ext.data;
+    const steps = '<ol class="extsteps">\n  <li><b>会計入力</b>：下の <span class="ub">LINE送信リストの「取込（貼り付け用）」に書く</span> を2回押す</li>\n  <li><b>LINE送信リスト</b>を開き、管理者メニュー →「表示：管理者用（すべての列・シート）」</li>\n  <li>管理者メニュー →「「取込（貼り付け用）」シートから取り込む」→ 抽出日は<b>空欄のまま</b>OK（今日になります）。取り込んだ人数・再来院・休眠が出ます（週間記録・取込履歴にも入ります）</li>\n  <li>管理者メニュー →「表示：スタッフ用（シンプル）」に戻す → 月・火にいつもどおり「送信サポート」で送る</li></ol>';
+    if (ext.busy && !D) {
+      el.innerHTML = '<p class="note">会計入力の記録とLINE送信リストを読んでいます…（10秒ほど）</p>';
+      return;
+    }
+    if (ext.err && !D) {
+      el.innerHTML = '<p class="warn">読み込めませんでした：'.concat(esc(ext.err), '　<button type="button" id="extRetry">もう一度</button></p>');
+      return;
+    }
+    if (!D) {
+      el.innerHTML = "";
+      return;
+    }
+    const S = D.stat, I = D.items.slice().sort((a, b) => {
+      var _a, _b;
+      return (a[4] === b[4] ? 0 : a[4] === "新しくリストへ" ? -1 : 1) || ((_a = b[3]) != null ? _a : -1) - ((_b = a[3]) != null ? _b : -1);
+    });
+    el.innerHTML = '<div class="extbox"><h3 class="anah" style="margin-top:4px">毎週の抽出（レセコンCSVの代わり）</h3>\n  <p class="note" style="margin:0 0 8px">レセコンの「10日以上来院なし」CSVの代わりに、会計入力の記録（2026年12月1日から）で作ります。列はCSVと同じなので、LINE送信リストの取り込み（週間記録・取込履歴・取り消し・休眠の判定）はそのまま使えます。</p>\n  <div class="kpis"><div class="kpi"><small>抽出日</small><b>'.concat(esc(fmtMD(D.today)), '</b></div><div class="kpi"><small>合計</small><b>').concat(S.total, '人</b></div><div class="kpi"><small>新しくリストへ</small><b>').concat(S.add, '人</b></div><div class="kpi"><small>リストの方（続き）</small><b>').concat(S.keep, '人</b></div></div>\n  <p class="note" style="margin:0 0 6px">入る方：①最後の来院から').concat(D.base, "日〜").concat(D.upper, "日たった方（LINE送信リストの設定「抽出の基準日数」＝").concat(D.base, "）②LINE送信リストでフォロー中・休眠の方で、そのあと来院していない方。来院した方は入りません（会計で ✏再来院日 が入り「再来院」になっています）。").concat(S.noDate ? "会計入力に来院の日付がない方 ".concat(S.noDate, "人は最終来院日を空欄にします（LINE送信リストの ✏最終来院日 はそのまま）。") : "", "</p>\n  ").concat(D.prev ? '<p class="note" style="margin:0 0 8px">前回の取込：'.concat(esc(D.prev.date), "（").concat(esc(D.prev.how || ""), "・").concat(esc(D.prev.n), "人").concat(D.prev.undone ? "・" + esc(D.prev.undone) : "", "）</p>") : "", '\n  <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button type="button" id="extReload">').concat(ext.busy ? "読み込み中…" : "今の記録で作り直す", '</button><button type="button" id="extShow" aria-expanded="').concat(ext.show, '">').concat(ext.show ? "一覧を閉じる" : "一覧を見る（" + S.total + "人）", '</button>\n   <button type="button" id="extWrite" class="').concat(ext.arm ? "arm" : "primary2", '"').concat(ext.busy || !S.total ? " disabled" : "", ">").concat(ext.arm ? "本当に ".concat(S.total, "人を書く（前の貼り付けは消えます）") : "LINE送信リストの「取込（貼り付け用）」に書く", "</button></div>\n  ").concat(ext.arm ? '<p class="warn" style="margin:6px 0 0">「取込（貼り付け用）」に残っている行は消して、この内容に置きかえます。LINE送信リストにはまだ入りません（下の②〜④で取り込みます）。もう一度押してください。</p>' : "", '\n  <p class="amsg" aria-live="polite" style="margin:8px 0">').concat(ext.msg || "", "</p>\n  ").concat(ext.show ? '<div class="scroll"><table class="list aeff"><thead><tr><th>No.</th><th>お名前</th><th>最終来院日</th><th class="r">未来院日数</th><th>区分</th><th>LINE送信リスト</th></tr></thead><tbody>'.concat(I.map((x) => "<tr><td>".concat(esc(x[0]), "</td><td>").concat(esc(x[1]), "</td><td>").concat(x[2] ? fmtMD(x[2]) : x[6] ? "（" + +String(x[6]).slice(5) + "月）" : "—", '</td><td class="r">').concat(x[3] != null ? x[3] + "日" : "—", "</td><td>").concat(esc(x[4]), "</td><td>").concat(esc(x[5] || "いない"), "</td></tr>")).join(""), "</tbody></table></div>") : "", '\n  <h3 class="anah">取り込みの手順（土日・週1回）</h3>').concat(steps, "</div>");
+  }
   const alertBox = (t) => {
     anaMsg = '<span class="warn">'.concat(esc(t), "</span>");
   };
@@ -7893,9 +8050,31 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const b = e.target.closest("button");
     if (!b) return;
     if (b.id !== "anaAdd") anaArm = false;
+    if (b.id !== "extWrite") ext.arm = false;
     if (b.id === "anaReload" || b.id === "anaRetry") {
       anaMsg = "";
-      anaLoad(true);
+      if (anaTab === "ext") {
+        ext.data = null;
+        extLoad();
+      } else anaLoad(true);
+      return;
+    }
+    if (b.id === "extReload" || b.id === "extRetry") {
+      extLoad();
+      return;
+    }
+    if (b.id === "extShow") {
+      ext.show = !ext.show;
+      drawAnaExt();
+      return;
+    }
+    if (b.id === "extWrite") {
+      if (!ext.arm) {
+        ext.arm = true;
+        drawAnaExt();
+        return;
+      }
+      extLoad(true);
       return;
     }
     if (b.dataset.at) {
