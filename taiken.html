@@ -226,6 +226,25 @@ table.aeff td{white-space:normal;vertical-align:top}table.aeff .r{text-align:rig
 .docbox.sign.ok{border-color:#2e7d4f;background:#f0f8f2}.docbox.sign.ok .dtag{background:#2e7d4f}
 .dnote{margin:4px 0 0;font-size:13px;color:#555}
 .signundo{border:1px solid #999;background:#fff;color:#444}.signundo.arm{background:var(--red);border-color:var(--red);color:#fff}
+/* フォームで記録（Googleフォームを答え入りで開く） */
+#formBtn{background:#fff;border-color:var(--ink);font-weight:700}
+body.fmon{overflow:hidden}
+.fmodal{position:fixed;inset:0;background:rgba(16,20,24,.45);z-index:60;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px 12px;-webkit-overflow-scrolling:touch}
+.fmbox{background:var(--bg);border-radius:16px;width:100%;max-width:780px;padding:16px 20px 0;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.fmhd{display:flex;align-items:center;justify-content:space-between;gap:12px}.fmhd h2{margin:0;font-size:20px}
+.fmh{font-size:15px;margin:16px 0 6px;color:var(--ink)}
+.fmseg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.fmseg button{min-height:64px;font-weight:700;font-size:17px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.fmseg small,.fmkinds small{font-weight:400;font-size:13px;opacity:.85}
+.fmkinds{display:grid;gap:8px}.fmkinds button{text-align:start;display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-weight:700;min-height:56px}
+.fmk button{text-align:start}
+.fmres{display:grid;gap:6px;margin-top:6px}.fmres .fmc{text-align:start;min-height:48px}
+.fmtd .fmc{min-height:44px;font-size:15px}
+.fmfoot{position:sticky;bottom:0;background:var(--bg);padding:12px 0 14px;margin-top:16px;border-top:1px solid var(--line)}
+.fmfoot .msg{margin-bottom:8px}.fmfoot button.primary:disabled{opacity:.45}
+.fmhint{margin:8px 0 0;font-size:14px}
+.fmentry{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 0;padding:8px 10px;border:1px dashed var(--line);border-radius:12px}
+.fmentry .fmlab{font-size:14px;color:var(--sub);font-weight:700;margin-right:4px}.fmentry button{min-height:44px;font-size:15px}
+@media (max-width:600px){.fmseg{grid-template-columns:1fr}.fmbox{padding:12px 14px 0}}
 
 .badge{display:inline-block;background:var(--yel);color:#101418;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;min-height:0;border:0}
 .badge.bad{background:var(--red);color:#fff}
@@ -1780,6 +1799,13 @@ const API = {
       if (c.length !== 1) throw new Error("顧客依頼リストの並びが変わったようです。「最新にする」を押してから、もう一度押してください");
       x = c[0];
     }
+    [R.col.made, R.col.given].forEach((c) => {
+      try {
+        const rg = R.sh.getRange(x.row, c + 1), dv = rg.getDataValidation && rg.getDataValidation();
+        if (!dv || dv.getCriteriaType() !== SpreadsheetApp.DataValidationCriteria.CHECKBOX) rg.insertCheckboxes();
+      } catch (e) {
+      }
+    });
     R.sh.getRange(x.row, R.col[key] + 1).setValue(!!d.on);
     if (key === "given" && d.on && !x.made) R.sh.getRange(x.row, R.col.made + 1).setValue(true);
     docLog_(x.kind.indexOf("回答書") >= 0 ? "回答書" : "領収書", x.pid, x.name, (key === "made" ? "作成完了" : "お渡し完了") + (d.on ? "" : "を外した"), d.staff, x.month);
@@ -3616,6 +3642,45 @@ function checkDocs() {
   console.log(out.join("\n"));
   return out;
 }
+function checkForms() {
+  const st = settings(), out = [];
+  const book = (nm, b) => {
+    try {
+      b.getSheets().forEach((sh) => {
+        let f = "";
+        try {
+          f = sh.getFormUrl() || "";
+        } catch (e) {
+        }
+        const fid = (f.match(/\/d\/(?:e\/)?([\w-]+)/) || [])[1] || "";
+        out.push(nm + "「" + sh.getName() + "」" + (sh.isSheetHidden() ? "（非表示）" : "") + "：" + Math.max(0, sh.getLastRow() - 1) + "行" + (f ? "・フォームの回答先（フォームID " + fid.slice(0, 6) + "…）" : ""));
+      });
+    } catch (e) {
+      out.push(nm + "：読めません（" + (e.message || e) + "）");
+    }
+  };
+  book("顧客依頼リスト", reqBook_(st));
+  try {
+    const Q = readReq_(st), cnt = {}, nopid = Q.rows.filter((r) => !r.pid).length;
+    Q.rows.forEach((r) => {
+      const m = String(r.month || "");
+      const k = !m ? "空欄" : /^\d{4}年\d{1,2}月$/.test(m) ? "「2026年12月」の形" : /^\d{1,2}月$/.test(m) ? "「12月」の形" : /[〜~ー-]/.test(m) ? "期間（〜）" : "その他の書き方";
+      cnt[k] = (cnt[k] || 0) + 1;
+    });
+    out.push("顧客依頼リスト（会計入力が読むシート）：" + Q.rows.length + "行・患者様NOが空欄 " + nopid + "行・書類依頼月日 " + Object.keys(cnt).map((k) => k + " " + cnt[k]).join("／"));
+    const sh = Q.sh, last = sh.getLastRow();
+    if (last >= 2) {
+      const dv = sh.getRange(last, Q.col.given + 1).getDataValidation();
+      out.push("いちばん下の行の「お渡し完了」：" + (dv && dv.getCriteriaType() === SpreadsheetApp.DataValidationCriteria.CHECKBOX ? "チェックボックスあり" : "チェックボックスなし"));
+    }
+    out.push("見出し：" + Q.sh.getRange(1, 1, 1, Q.w).getValues()[0].map(String).filter(String).join("｜"));
+  } catch (e) {
+    out.push("顧客依頼リスト：" + (e.message || e));
+  }
+  book("保険診療確認管理", holdBook_(st));
+  console.log(out.join("\n"));
+  return out;
+}
 function switchDocsOn() {
   const S = readAll(SH.S), i = S.rows.findIndex((r) => String(r[0]) === "書類のお知らせ");
   if (i >= 0) S.s.getRange(i + 2, 2).setValue("する");
@@ -4139,7 +4204,7 @@ ${(() => {
  <div class="msg" id="s-msg" role="status"></div>
 </div>
 <div id="app">
-<header><h1>会計入力　体験版（練習用）</h1><input type="date" id="date" aria-label="入力する日付"><div id="status"></div><button id="reload">最新にする</button><a class="btnlink" id="guideLink" href="guide.html" target="_blank" rel="noopener">操作ガイド</a><span class="note" id="loadMsg"></span></header>
+<header><h1>会計入力　体験版（練習用）</h1><input type="date" id="date" aria-label="入力する日付"><div id="status"></div><button id="reload">最新にする</button><button id="formBtn" type="button">フォームで記録</button><a class="btnlink" id="guideLink" href="guide.html" target="_blank" rel="noopener">操作ガイド</a><span class="note" id="loadMsg"></span></header>
 <div id="banner" hidden></div>
 <nav id="tabs">
   <button class="on" data-v="uke">受付</button>
@@ -4355,6 +4420,7 @@ ${(() => {
 </section>
 </main>
 </div>
+<div id="fmodal" class="fmodal" hidden role="dialog" aria-modal="true" aria-labelledby="fmT"><div class="fmbox"><div class="fmhd"><h2 id="fmT">フォームで記録</h2><button type="button" id="fmX">閉じる</button></div><div id="fmBody"></div></div></div>
 <script>
 /* 画面が動かないときに原因を表示する（古いタブレット対策） */
 (function(){
@@ -5748,7 +5814,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("u-last").hidden = !lp;
     {
       const ud = $("u-doc");
-      if (ud) ud.innerHTML = u.name || u.pid ? docBoxHtml(u.pid, true, S || B ? null : ukeDocCtx()) : "";
+      if (ud) ud.innerHTML = u.name || u.pid ? docBoxHtml(u.pid, true, S || B ? null : ukeDocCtx()) + fmEntryHtml() : "";
     }
     $("u-sum").textContent = u.name ? "".concat(u.name, " 様") : B ? "名前なしの購入" : "—";
     $("u-sumd").innerHTML = u.name ? [u.pid ? "No." + esc(u.pid) : "", S ? "無料相談のみ" : B ? "購入のみ" : esc(u.kubun) + (u.newR ? "（" + esc(u.newR) + "）" : "") + (u.reR ? "（" + esc(u.reR) + "）" : ""), S ? "" : esc(u.hoken), u.staff ? "担当 " + esc(u.staff) : "", u.chk.tojitsu ? "当日予約" : ""].filter(Boolean).join("・") : "患者様を選ぶか入力してください";
@@ -6094,7 +6160,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       const kd = $("k-doc");
       if (kd) {
         k.where = "k";
-        kd.innerHTML = docBoxHtml(k.pid, true, k);
+        kd.innerHTML = docBoxHtml(k.pid, true, k) + fmEntryHtml();
       }
     }
     $("k-check").innerHTML = [k.staff || B ? "" : "担当を選んでください", B && !(+k.amt.buppan || +k.amt.card) ? "物販・テープかWellnessカード購入の金額を入れてください" : "", S && !k.after ? "相談のあとを選んでください" : "", padKey ? "数字キーの「決定」を押してください" : "", kKubMissing(), wFamMissing() ? "家族カードの方のカード購入：「代表者のカードに足す」か「ご本人のカードを新しく作る」を選んでください" : wStartMissing() ? "Wellnessカードの残金（カルテ）を入れるか「あとで入れる」を押してください" : ""].filter(Boolean).map((t2) => "<div>・".concat(t2, "</div>")).join("");
@@ -7610,9 +7676,9 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
   }
   function drawDocBits() {
     const ud = $("u-doc");
-    if (ud) ud.innerHTML = u && (u.name || u.pid) ? docBoxHtml(u.pid, true, isS(u) || isB(u) ? null : ukeDocCtx()) : "";
+    if (ud) ud.innerHTML = u && (u.name || u.pid) ? docBoxHtml(u.pid, true, isS(u) || isB(u) ? null : ukeDocCtx()) + fmEntryHtml() : "";
     const kd = $("k-doc");
-    if (kd) kd.innerHTML = k ? (k.where = "k", docBoxHtml(k.pid, true, k)) : "";
+    if (kd) kd.innerHTML = k ? (k.where = "k", docBoxHtml(k.pid, true, k) + fmEntryHtml()) : "";
     if (curView === "kai") drawWait();
     if (curView === "docs") drawDocs();
   }
@@ -7736,6 +7802,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     const um = (t) => {
       $("u-msg").innerHTML = t;
     };
+    if (b.dataset.fm) {
+      fmOpen(b.dataset.fm, { pid: u.pid, name: u.name, cid: u.cid }, u.staff, "u");
+      return;
+    }
     if (b.dataset.signnow) {
       signNow(u, "u", drawUke, um);
       return;
@@ -7766,6 +7836,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       const x = $("k-msg");
       if (x) x.innerHTML = t;
     };
+    if (b.dataset.fm) {
+      fmOpen(b.dataset.fm, { pid: k.pid, name: k.name, cid: k.cid }, k.staff, "k");
+      return;
+    }
     if (b.dataset.signnow) {
       signNow(k, "k", drawKai, km);
       return;
@@ -8419,6 +8493,236 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       drawAna();
     }
   });
+  const FORM = {
+    req: {
+      title: "書類の依頼（領収書・回答書など）",
+      sheet: "顧客依頼リスト",
+      url: "https://docs.google.com/forms/d/e/1FAIpQLSecpChR_CX1iRRleYKcKGp07sFK3WNH9F4xysjyx4cPTM9LXg/viewform",
+      e: { name: 475307206, pid: 1932547370, kind: 1282338534, ask: 9277707, month: 207110489, note: 1948956854 },
+      // [フォームの選択肢（そのまま）, ボタンの表示]
+      kinds: [["領収書（保険+自費）確定申告/医療費控除用", "領収書（保険＋自費）確定申告・医療費控除"], ["領収書（保険のみ）学校保健・スポーツ保健、助成金など", "領収書（保険のみ）学校保健・助成金など"], ["領収書（自費のみ）基地内保険（外人）など", "領収書（自費のみ）基地内保険など"], ["回答書", "回答書"], ["施術証明書", "施術証明書"], ["通院証明書", "通院証明書"], ["労災保険関係", "労災保険関係"], ["学校保健関係", "学校保健関係"]],
+      asks: [["支払い時毎度ほしい🔴", "支払いのたびに毎回"], ["月ごとにまとめてほしい", "月ごとにまとめて"], ["次回来院時に受け取りたい", "次回来院時に受け取り"]]
+    },
+    hold: {
+      title: "保険診療の登録（確認・返戻・保留）",
+      sheet: "保険診療確認管理",
+      url: "https://docs.google.com/forms/d/e/1FAIpQLSc02B34nLjvONvsqSyAYqh1S2VHtGpFqoAu31LchxZPe631bw/viewform",
+      e: { kind: 600431161, pid: 1620220670, name: 1994039298, staff: 636201043, m1s: 680750676, m1e: 1700929769, m2: 2024256477, m3: 2073336863, why3: 1522126939 },
+      kinds: [
+        ["1", "① 保険診療の適正化・自費移行（確認が必要な患者様）", "① 適正化・自費移行の確認", "長期・頻回の通院など、保険の確認が必要な方"],
+        ["2", "② 返戻・査定（保険者から返戻・査定があった）", "② 返戻・査定", "保険者から返戻・査定があった"],
+        ["3", "③ 保険請求保留（書類不足などで請求できていない）", "③ 請求保留", "サイン・保険証コピーがないなどで請求できない"]
+      ],
+      why3: ["サイン未取得", "保険証コピー未取得", "保険資格確認待ち", "同意書待ち", "その他"],
+      staff: { "大貴": "大貴", "屋良": "屋良", "桃宇": "桃宇", "キンタ": "キンタ" }
+    }
+  };
+  const ymAdd = (ym, n) => {
+    let y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1 + n;
+    y += Math.floor(m / 12);
+    m = (m % 12 + 12) % 12;
+    return y + "-" + String(m + 1).padStart(2, "0");
+  };
+  const ymJa = (ym) => +ym.slice(0, 4) + "年" + +ym.slice(5, 7) + "月";
+  let fm = { open: false, form: "req", who: null, q: "", kinds: [], ask: "", rm: "this", note: "", hk: "", hm: "this", why: "", staff: "", from: "", opened: null, back: "" };
+  const fmBlank = () => ({ kinds: [], ask: "", rm: "this", note: "", hk: "", hm: "this", why: "", opened: null, back: "" });
+  function fmReqMonth() {
+    const ym = date.slice(0, 7);
+    return fm.rm === "this" ? ymJa(ym) : fm.rm === "prev" ? ymJa(ymAdd(ym, -1)) : fm.rm === "day" ? ymJa(ym) + +date.slice(8, 10) + "日" : "";
+  }
+  function fmHoldMonth() {
+    const ym = date.slice(0, 7);
+    return ymJa(fm.hm === "prev" ? ymAdd(ym, -1) : fm.hm === "prev2" ? ymAdd(ym, -2) : ym);
+  }
+  function fmURL() {
+    const P = [], add = (k3, v) => {
+      if (v != null && String(v) !== "") P.push("entry." + k3 + "=" + encodeURIComponent(v));
+    }, w = fm.who || {};
+    if (fm.form === "req") {
+      const F2 = FORM.req, e2 = F2.e;
+      add(e2.name, w.name);
+      add(e2.pid, w.pid);
+      fm.kinds.forEach((k3) => add(e2.kind, k3));
+      add(e2.ask, fm.ask);
+      add(e2.month, fmReqMonth());
+      add(e2.note, fm.note.trim());
+      return F2.url + (P.length ? "?usp=pp_url&" + P.join("&") : "");
+    }
+    const F = FORM.hold, e = F.e, k2 = F.kinds.find((x) => x[0] === fm.hk), m = fmHoldMonth();
+    if (k2) add(e.kind, k2[1]);
+    add(e.pid, w.pid);
+    add(e.name, w.name);
+    add(e.staff, F.staff[fm.staff] || "");
+    if (fm.hk === "1") {
+      add(e.m1s, m);
+      add(e.m1e, m);
+    } else if (fm.hk === "2") add(e.m2, m);
+    else if (fm.hk === "3") {
+      add(e.m3, m);
+      add(e.why3, fm.why);
+    }
+    return F.url + (P.length ? "?usp=pp_url&" + P.join("&") : "");
+  }
+  function fmToday() {
+    const seen = /* @__PURE__ */ new Set(), out = [];
+    rows.slice().sort((a, b) => String(b.time || b.at || "").localeCompare(String(a.time || a.at || ""))).forEach((r) => {
+      if (!r.name && !r.pid) return;
+      const k2 = normPid(r.pid || "") || r.name;
+      if (seen.has(k2)) return;
+      seen.add(k2);
+      out.push({ pid: r.pid || "", name: r.name || "", cid: r.cid || null, staff: r.staff || "" });
+    });
+    return out;
+  }
+  function fmOpen(form, who, staff, from) {
+    fm = Object.assign(fm, fmBlank(), { open: true, form: form || "req", who: who && (who.pid || who.name) ? { pid: who.pid || "", name: who.name || "", cid: who.cid || null } : null, q: "", staff: STAFF.includes(staff) ? staff : STAFF.includes(fm.staff) ? fm.staff : "", from: from || "" });
+    const m = $("fmodal");
+    m.hidden = false;
+    document.body.classList.add("fmon");
+    drawFm();
+    setTimeout(() => {
+      const x = fm.who ? $("fmGo") : $("fmQ");
+      if (x) x.focus();
+    }, 50);
+  }
+  function fmClose() {
+    fm.open = false;
+    $("fmodal").hidden = true;
+    document.body.classList.remove("fmon");
+    const b = $("formBtn");
+    if (b && fm.from === "hdr") b.focus();
+  }
+  const fmChip = (grp, v, label, on, sub) => '<button type="button" class="'.concat(on ? "on" : "", '" data-g="').concat(grp, '" data-v="').concat(esc(v), '" aria-pressed="').concat(on, '">').concat(esc(label)).concat(sub ? "<small>".concat(esc(sub), "</small>") : "", "</button>");
+  function fmResHtml() {
+    const q = fm.q.trim();
+    if (!q) return "";
+    const list = findC(q).slice(0, 8);
+    return list.length ? list.map((c) => '<button type="button" class="fmc" data-who="'.concat(esc(c.cid || ""), '" data-pid="').concat(esc(c.pid || ""), '" data-name="').concat(esc(c.name || ""), '">').concat(c.pid ? "<b>No." + esc(c.pid) + "</b>　" : "").concat(esc(c.name), " 様</button>")).join("") : '<p class="note">見つかりません。番号か名前を確かめてください。</p>';
+  }
+  function drawFm() {
+    if (!fm.open) return;
+    const F = FORM[fm.form], ym = date.slice(0, 7), w = fm.who;
+    let h = "";
+    h += '<div class="fmseg" role="group" aria-label="フォームを選ぶ">'.concat(fmChip("form", "req", "書類の依頼", fm.form === "req", "領収書・回答書・証明書")).concat(fmChip("form", "hold", "保険診療の登録", fm.form === "hold", "確認・返戻・請求保留"), "</div>");
+    h += '<h3 class="fmh">患者様</h3>';
+    if (w) h += '<div class="selbar"><span>'.concat(w.pid ? "<b>No." + esc(w.pid) + "</b>　" : "（番号なし）").concat(esc(w.name), ' 様</span><button type="button" data-act="who0">別の方にする</button></div>') + (w.pid ? "" : '<p class="sub warn" style="margin-top:6px">患者番号がありません。わかれば、フォームで患者様NOを入れてください（会計入力は番号で照合します）。</p>');
+    else {
+      const td = fmToday();
+      h += '<input id="fmQ" type="text" autocomplete="off" placeholder="患者番号・氏名・フリガナで探す" value="'.concat(esc(fm.q), '"><div class="fmres" id="fmRes">').concat(fmResHtml(), "</div>") + (td.length ? '<p class="note" style="margin:10px 0 4px">'.concat(date === ymd(/* @__PURE__ */ new Date()) ? "今日" : fmtMD(date), '来院した方（新しい順）</p><div class="row fmtd">').concat(td.slice(0, 16).map((c) => '<button type="button" class="fmc" data-who="'.concat(esc(c.cid || ""), '" data-pid="').concat(esc(c.pid || ""), '" data-name="').concat(esc(c.name), '" data-staff="').concat(esc(c.staff), '">').concat(c.pid ? "No." + esc(c.pid) + " " : "").concat(esc(c.name), "</button>")).join(""), "</div>") : "");
+    }
+    if (fm.form === "req") {
+      h += '<h3 class="fmh">依頼内容（いくつでも）</h3><div class="row chips fmk">'.concat(F.kinds.map((k2) => fmChip("kind", k2[0], k2[1], fm.kinds.includes(k2[0]))).join(""), "</div>") + '<h3 class="fmh">依頼物へのお願い</h3><div class="row chips">'.concat(F.asks.map((a) => fmChip("ask", a[0], a[1], fm.ask === a[0])).join(""), "</div>") + '<h3 class="fmh">書類依頼月日</h3><div class="row chips">'.concat(fmChip("rm", "this", "今月（" + ymJa(ym) + "）", fm.rm === "this")).concat(fmChip("rm", "prev", "先月（" + ymJa(ymAdd(ym, -1)) + "）", fm.rm === "prev")).concat(fmChip("rm", "day", "この日だけ（" + fmtMD(date) + "）", fm.rm === "day")).concat(fmChip("rm", "", "空けておく", fm.rm === ""), "</div>") + '<p class="note" style="margin:4px 0 0">「'.concat(esc(fmReqMonth() || "（空欄）"), "」と入ります。ほかの月や期間は、フォームで直してください。</p>") + '<label class="fld" for="fmNote" style="margin-top:12px">備考（お渡し予定日・確認事項・連絡先など・任意）</label><input id="fmNote" type="text" autocomplete="off" value="'.concat(esc(fm.note), '" placeholder="例：1/10来院時にお渡し">');
+    } else {
+      h += '<h3 class="fmh">登録する内容</h3><div class="fmkinds">'.concat(F.kinds.map((k2) => fmChip("hk", k2[0], k2[2], fm.hk === k2[0], k2[3])).join(""), "</div>");
+      if (fm.hk) h += '<h3 class="fmh">'.concat(fm.hk === "1" ? "確認する月（開始月・終了月に入ります）" : "対象請求月", '</h3><div class="row chips">').concat(fmChip("hm", "this", ymJa(ym), fm.hm === "this")).concat(fmChip("hm", "prev", ymJa(ymAdd(ym, -1)), fm.hm === "prev")).concat(fmChip("hm", "prev2", ymJa(ymAdd(ym, -2)), fm.hm === "prev2"), "</div>");
+      if (fm.hk === "3") h += '<h3 class="fmh">保留理由</h3><div class="row chips">'.concat(F.why3.map((x) => fmChip("why", x, x, fm.why === x)).join(""), "</div>");
+      h += '<h3 class="fmh">担当スタッフ</h3><div class="row chips">'.concat(STAFF.map((s) => fmChip("staff", s, s, fm.staff === s)).join(""), "</div>");
+    }
+    const miss = fm.form === "hold" && !fm.hk ? "登録する内容を選んでください" : "";
+    h += '<div class="fmfoot">'.concat(fm.back ? '<div class="msg" role="status">'.concat(fm.back, "</div>") : "", '\n  <button type="button" class="primary" id="fmGo"').concat(miss ? " disabled" : "", ">").concat(w ? "答えを入れてフォームを開く" : "患者様を選ばずにフォームを開く", '</button>\n  <p class="note fmhint">').concat(miss ? '<b class="warn">' + miss + "</b><br>" : "", "新しいタブでフォームが開きます。内容を確かめて、フォームの<b>「送信」</b>を押すと").concat(esc(F.sheet), "に記録されます（ここではまだ送信されません）。</p></div>");
+    $("fmBody").innerHTML = h;
+  }
+  function fmGo() {
+    const url = fmURL(), win = window.open(url, "_blank");
+    try {
+      if (win) win.opener = null;
+    } catch (e) {
+    }
+    fm.opened = { at: Date.now(), form: fm.form, who: fm.who ? fm.who.name : "" };
+    fm.back = !win ? '<span class="warn">フォームが開けませんでした（ポップアップが止められた可能性）。<a href="'.concat(esc(url), '" target="_blank" rel="noopener">ここを押して開く</a></span>') : '<span class="okt">フォームを開きました（'.concat((/* @__PURE__ */ new Date()).toTimeString().slice(0, 5), "）。送信したら、この画面に戻ってください。</span>");
+    drawFm();
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !fm.opened || Date.now() - fm.opened.at > 30 * 60 * 1e3) return;
+    const o = fm.opened;
+    fm.opened = null;
+    if (typeof docLoad === "function" && !docs.off) {
+      setTimeout(() => docLoad(true), 1500);
+    }
+    if (fm.open) {
+      fm.back = '<span class="okt">フォームから戻りました。送信していれば記録されています'.concat(docs.off ? "" : "（書類のお知らせを読み直します）", "。続けて記録するときは、もう一度選んでください。</span>");
+      Object.assign(fm, { kinds: [], ask: "", note: "", why: "" });
+      drawFm();
+    }
+  });
+  $("fmodal").addEventListener("click", (e) => {
+    if (e.target.id === "fmodal") {
+      fmClose();
+      return;
+    }
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "fmX") {
+      fmClose();
+      return;
+    }
+    if (b.id === "fmGo") {
+      fmGo();
+      return;
+    }
+    if (b.dataset.act === "who0") {
+      fm.who = null;
+      fm.q = "";
+      drawFm();
+      setTimeout(() => {
+        const q = $("fmQ");
+        if (q) q.focus();
+      }, 30);
+      return;
+    }
+    if (b.classList.contains("fmc")) {
+      const c = b.dataset.who && cById(b.dataset.who);
+      fm.who = c ? { pid: c.pid || "", name: c.name, cid: c.cid } : { pid: b.dataset.pid || "", name: b.dataset.name || "", cid: null };
+      if (!fm.staff && STAFF.includes(b.dataset.staff || "")) fm.staff = b.dataset.staff;
+      fm.back = "";
+      drawFm();
+      return;
+    }
+    const g = b.dataset.g, v = b.dataset.v;
+    if (!g) return;
+    fm.back = "";
+    if (g === "form") {
+      if (fm.form !== v) {
+        Object.assign(fm, fmBlank(), { form: v });
+      }
+    } else if (g === "kind") {
+      fm.kinds = fm.kinds.includes(v) ? fm.kinds.filter((x) => x !== v) : fm.kinds.concat(v);
+    } else if (g === "ask") {
+      fm.ask = fm.ask === v ? "" : v;
+      if (v === "月ごとにまとめてほしい" && fm.ask) fm.rm = "this";
+    } else if (g === "rm") fm.rm = v;
+    else if (g === "hk") {
+      fm.hk = fm.hk === v ? "" : v;
+      fm.why = "";
+      if (v === "3" && fm.hk) fm.hm = "this";
+    } else if (g === "hm") fm.hm = v;
+    else if (g === "why") fm.why = fm.why === v ? "" : v;
+    else if (g === "staff") fm.staff = fm.staff === v ? "" : v;
+    drawFm();
+  });
+  $("fmodal").addEventListener("input", (e) => {
+    if (e.target.id === "fmQ") {
+      fm.q = e.target.value;
+      const r = $("fmRes");
+      if (r) r.innerHTML = fmResHtml();
+    } else if (e.target.id === "fmNote") fm.note = e.target.value;
+  });
+  document.addEventListener("keydown", (e) => {
+    if (fm.open && e.key === "Escape") fmClose();
+  });
+  $("fmodal").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.id === "fmQ") {
+      const f = document.querySelector("#fmRes .fmc");
+      if (f) {
+        e.preventDefault();
+        f.click();
+      }
+    }
+  });
+  $("formBtn").addEventListener("click", () => fmOpen("req", null, docStaff || "", "hdr"));
+  function fmEntryHtml() {
+    return '<div class="fmentry"><span class="fmlab">フォームで記録</span><button type="button" data-fm="req">書類の依頼（領収書・回答書など）</button><button type="button" data-fm="hold">保険診療の登録</button></div>';
+  }
 })();
 
 window.__ssdReady=true;
