@@ -218,6 +218,14 @@ table.aeff td{white-space:normal;vertical-align:top}table.aeff .r{text-align:rig
 .extbox{padding:4px 0}.extsteps{margin:4px 0 0;padding-left:22px;line-height:1.8}.extsteps li{margin:2px 0}
 #anaExt .primary2{background:var(--ink);color:#fff;font-weight:700;min-height:48px}#anaExt .arm{background:var(--red,#c62828);color:#fff;border-color:var(--red,#c62828);font-weight:700;min-height:48px}
 #v-ana .ask{font-size:13px;padding:0 6px;border-radius:6px;background:#eef4ff;color:#1f3a6e}#v-ana .ask.ng{background:#fdecea;color:#b01f1f;font-weight:700}#v-ana .ask.may{background:#fff4d6;color:#7a5200}
+/* レセサイン：今月分（毎月）と保留中の月を別の枠で */
+.dochd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dochd b{font-size:16px}
+.dtag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:13px;font-weight:700;color:#fff;background:var(--red)}
+.docbox.sign.hold{border-color:#8a4fd0;background:#f7f2ff}.docbox.sign.hold .dtag{background:#6c3fb0}
+.docbox.sign.hold .holdb{border-color:#6c3fb0;color:#5a2e9e;background:#fff}.docbox.sign.hold .holdb.arm{background:#6c3fb0;color:#fff}
+.docbox.sign.ok{border-color:#2e7d4f;background:#f0f8f2}.docbox.sign.ok .dtag{background:#2e7d4f}
+.dnote{margin:4px 0 0;font-size:13px;color:#555}
+.signundo{border:1px solid #999;background:#fff;color:#444}.signundo.arm{background:var(--red);border-color:var(--red);color:#fff}
 
 .badge{display:inline-block;background:var(--yel);color:#101418;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;min-height:0;border:0}
 .badge.bad{background:var(--red);color:#fff}
@@ -429,7 +437,7 @@ button.link{background:none;border:0;color:var(--ink);text-decoration:underline;
  <div class="calhd"><h2 style="margin:0">書類（レセサイン・領収書）</h2><button type="button" id="docReload">最新にする</button><span class="note" id="docAt"></span></div>
  <div class="docstaff"><span class="fld" style="margin:0">記録する人</span><div class="row chips" id="docStaff"></div></div>
  <p class="note" id="docMsg" aria-live="polite"></p>
- <section class="docsec"><h3>レセサインが必要な方 <small id="docSignN"></small></h3><p class="note">保険診療確認管理の「請求保留管理」で、保留理由がサイン未取得のまま終わっていない案件です。来院したら、受付・会計の画面にも赤いお知らせが出ます。</p><div id="docSign"></div><div id="docSigned"></div></section>
+ <section class="docsec"><h3>レセサインが必要な方 <small id="docSignN"></small></h3><p class="note">保険診療確認管理の「請求保留管理」で、保留理由がサイン未取得のまま終わっていない案件です。来院したら、受付・会計の画面にも紫の枠（保留）のお知らせが出ます。</p><div id="docSign"></div><div id="docSigned"></div></section>
  <section class="docsec"><h3>領収書・回答書の依頼（お渡しがまだ） <small id="docReqN"></small></h3><p class="note">顧客依頼リストの「領収書や回答書など」で、お渡し完了にチェックがない依頼です。</p><div class="seg" id="docReqF" role="group" aria-label="表示する依頼" style="margin-bottom:8px"></div><div id="docReq"></div></section>
  <section class="docsec"><h3>月末の領収書（毎月の依頼がある方）</h3><p class="note">顧客依頼リストで「月ごとにまとめてほしい」の方（備考が空欄の方も）と備考が「毎月」の方のうち、その月に来院した方と、会計入力の記録から出したその月の金額です。選んで「顧客依頼リストに追加」を押すと、その月の行が足されます（作成完了・お渡し完了は空欄）。</p>
   <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap"><label class="fld" for="docMonth" style="margin:0">月</label><input type="month" id="docMonth"><button type="button" id="docMonthLoad">この月を見る</button></div>
@@ -973,6 +981,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
             Object.assign(r, res.visit, { _saved: true });
             delete r._pending;
             delete r._failed;
+            delete r.signGot;
           }
           (res.settled || []).forEach((x) => upsertRow({ ...x.visit, _saved: true }));
           if (q.data.visit.signGot) {
@@ -1834,8 +1843,48 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     };
     return '<div class="lpt">前回の支払い　<b>'.concat(esc(fmtDW(r.date)), "</b></div>") + r.visits.map(one).join("");
   }
+  const hkFromM = (h) => {
+    h = String(h || "");
+    return /自賠/.test(h) ? "自賠責" : /労災/.test(h) ? "労災" : /自費/.test(h) ? "自費診療" : /保険/.test(h) ? "健康保険" : "";
+  };
+  function prevHoken(who, lp) {
+    if (lp && lp.found && Array.isArray(lp.visits)) {
+      const v = lp.visits.filter((x) => (x.mode || "kaikei") === "kaikei" && x.hoken).pop();
+      if (v) return v.hoken;
+    }
+    return hkFromM(who && who.hoken);
+  }
+  function ukeAutoHoken() {
+    if (u.id || u.mode !== "kaikei") return;
+    const who = u.cid ? cById(u.cid) : u.pid ? byPid.get(normPid(u.pid)) : null, key = who ? (who.cid || "") + "|" + (who.pid || "") : "";
+    if (!who) {
+      if (u._hkFor) {
+        u._hkFor = "";
+        if (u._hkAuto) {
+          u.hoken = "健康保険";
+          u._hkAuto = false;
+        }
+      }
+      return;
+    }
+    const lp = who.pid || who.src === "T" || who.src === "N" ? needLast(who.cid, who.pid, date, u.id, () => {
+      if (curView === "uke") drawUke();
+    }) : null;
+    if (key !== u._hkFor) {
+      u._hkFor = key;
+      u._hkAuto = true;
+      u._hkSrc = "";
+    }
+    if (!u._hkAuto) return;
+    const h = prevHoken(who, lp && !lp.loading ? lp : null);
+    if (h && HOKEN.includes(h)) {
+      u.hoken = h;
+      u._hkSrc = lp && lp.found && !lp.loading ? "前回の来院（" + fmtMD(lp.date) + "）" : "マスタ";
+    }
+  }
   function drawUke() {
     drawDayStart();
+    ukeAutoHoken();
     const S = u.mode === "soudan", B = u.mode === "buy";
     $("u-mode").innerHTML = MODES.map(([key, l]) => '<button type="button" class="'.concat(u.mode === key ? "on" : "", '" data-m="').concat(key, '">').concat(l, "</button>")).join("");
     $("u-modeNote").textContent = S ? "施術・会計をしない無料相談だけの方。来院数には入れず、販売データの「無料相談」に数えます。" : B ? "施術をしない、物販・Wellnessカードの購入だけの方。来院数には入れず、売上には入ります。名前・患者番号がわからなければ空欄のままでOKです。" : "";
@@ -1848,7 +1897,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     chipsMulti($("newR"), NEWR, () => u.newR, (v) => u.newR = v, drawUke);
     chipsMulti($("reR"), RER, () => u.reR, (v) => u.reR = v, drawUke);
     chips($("cR"), NEWR, () => u.newR, (v) => u.newR = u.newR === v ? "" : v, drawUke);
-    chips($("hoken"), HOKEN, () => u.hoken, (v) => u.hoken = v, drawUke);
+    chips($("hoken"), HOKEN, () => u.hoken, (v) => {
+      u.hoken = v;
+      u._hkAuto = false;
+    }, drawUke);
     chips($("u-staff"), STAFF, () => u.staff, (v) => u.staff = u.staff === v ? "" : v, drawUke);
     chips($("sex"), ["男", "女"], () => u.sex, (v) => u.sex = u.sex === v ? "" : v, drawUke);
     drawBirthNote();
@@ -1857,8 +1909,9 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("web").classList.toggle("on", !!u.web);
     $("tojitsu").classList.toggle("on", !!u.chk.tojitsu);
     const hn = $("hokenNote");
+    const hkA = u._hkAuto && u._hkSrc && u.hoken !== "健康保険";
     hn.hidden = u.hoken === "健康保険";
-    hn.textContent = u.hoken === "自費診療" ? "自費診療のみの方です（会計では自己負担金を使いません）。" : "".concat(u.hoken, "は基本的に窓口負担がありません。健康保険を併用した場合のみ、会計で自己負担金を入力します。");
+    hn.textContent = (hkA ? "保険を".concat(u._hkSrc, "に合わせて「").concat(u.hoken, "」にしました（違うときは押して選び直してください）。") : "") + (u.hoken === "健康保険" ? "" : u.hoken === "自費診療" ? "自費診療のみの方です（会計では自己負担金を使いません）。" : "".concat(u.hoken, "は基本的に窓口負担がありません。健康保険を併用した場合のみ、会計で自己負担金を入力します。"));
     const c = u.cid && cById(u.cid);
     $("csel").innerHTML = c ? '<div class="selbar"><span>選択中：'.concat(c.pid ? "<b>No." + esc(c.pid) + "</b>　" : "（番号なし）").concat(esc(c.name), ' 様</span><span class="kn">').concat(esc(c.kana), "</span>").concat(ncBtn(c, "u"), '<button type="button" id="unsel">選択を解除</button></div>') + ncNotice(c.pid) + ncFormHtml("u") : ncDone && ncDone.where === "u" ? ncFormHtml("u") : "";
     let info = "";
@@ -1883,7 +1936,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     $("u-last").hidden = !lp;
     {
       const ud = $("u-doc");
-      if (ud) ud.innerHTML = u.name || u.pid ? docBoxHtml(u.pid, false, S || B ? null : { hoken: u.hoken, mode: "kaikei", cid: u.cid, id: u.id }) : "";
+      if (ud) ud.innerHTML = u.name || u.pid ? docBoxHtml(u.pid, true, S || B ? null : ukeDocCtx()) : "";
     }
     $("u-sum").textContent = u.name ? "".concat(u.name, " 様") : B ? "名前なしの購入" : "—";
     $("u-sumd").innerHTML = u.name ? [u.pid ? "No." + esc(u.pid) : "", S ? "無料相談のみ" : B ? "購入のみ" : esc(u.kubun) + (u.newR ? "（" + esc(u.newR) + "）" : "") + (u.reR ? "（" + esc(u.reR) + "）" : ""), S ? "" : esc(u.hoken), u.staff ? "担当 " + esc(u.staff) : "", u.chk.tojitsu ? "当日予約" : ""].filter(Boolean).join("・") : "患者様を選ぶか入力してください";
@@ -2056,13 +2109,19 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
       v.birth = "";
       v.sex = "";
     }
+    if (S || B || v.hoken !== "健康保険" || !v.signGot) delete v.signGot;
     if (!v.cid) v.cid = u.pid ? "M" + u.pid : uid("tmp-");
     delete v._pending;
     delete v._saved;
+    delete v._hkFor;
+    delete v._hkAuto;
+    delete v._hkSrc;
+    delete v._signBusy;
+    delete v.where;
     const next = (goNext || B) && !prev;
     $("u-save").disabled = true;
     await sendVisit(v, (sv, queued) => {
-      m.textContent = queued ? "".concat(pnName(v.pid, v.name), "を端末に一時保存しました（つながったら自動で送ります）") : prev ? "受付内容を保存しました" : B ? "".concat(dispName(v.name), "の会計に進みます") : "".concat(v.name, " 様を受付しました");
+      m.textContent = queued ? "".concat(pnName(v.pid, v.name), "を端末に一時保存しました（つながったら自動で送ります）") : prev ? "受付内容を保存しました" : B ? "".concat(dispName(v.name), "の会計に進みます") : "".concat(v.name, " 様を受付しました") + (v.signGot && v.hoken === "健康保険" ? "（今月のレセサインも記録しました）" : "");
       if (!queued && !B && azOfRow(sv).length) m.innerHTML = esc(m.textContent) + '<br><span class="azalert">この方は預り金（返金待ち）があります。会計の画面で精算してください。</span>';
       resetUke();
       if (next || prev && selId === v.id) {
@@ -2221,7 +2280,10 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     drawKKubun();
     {
       const kd = $("k-doc");
-      if (kd) kd.innerHTML = docBoxHtml(k.pid, true, k);
+      if (kd) {
+        k.where = "k";
+        kd.innerHTML = docBoxHtml(k.pid, true, k);
+      }
     }
     $("k-check").innerHTML = [k.staff || B ? "" : "担当を選んでください", B && !(+k.amt.buppan || +k.amt.card) ? "物販・テープかWellnessカード購入の金額を入れてください" : "", S && !k.after ? "相談のあとを選んでください" : "", padKey ? "数字キーの「決定」を押してください" : "", kKubMissing(), wFamMissing() ? "家族カードの方のカード購入：「代表者のカードに足す」か「ご本人のカードを新しく作る」を選んでください" : wStartMissing() ? "Wellnessカードの残金（カルテ）を入れるか「あとで入れる」を押してください" : ""].filter(Boolean).map((t2) => "<div>・".concat(t2, "</div>")).join("");
     $("tLabel").textContent = S ? "無料相談のみ（会計なし）" : B ? "合計（購入のみ）" : "合計";
@@ -2713,7 +2775,7 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     }
     holdArm = "";
     if (!staff) {
-      msg('<span class="warn">記録する人（担当）がわかりません。会計の担当を入れるか、書類タブで記録する人を選んでから押してください</span>');
+      msg('<span class="warn">記録する人（担当）がわかりません。この画面の「担当」を選ぶか、書類タブで記録する人を選んでから、もう一度押してください</span>');
       redraw();
       return;
     }
@@ -3721,20 +3783,24 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     return l.length ? l[0].date : "";
   }
   const needMonthSign = (c) => !!c && c.hoken === "健康保険" && (c.mode || "kaikei") === "kaikei" && !mkDone(c.sign) && !monthSignedBy(c.pid, c.cid, c.id);
+  let signArm = "";
   function docBoxHtml(pid, buttons, ctx) {
-    const d = docOf(pid), ms = needMonthSign(ctx), got = buttons && ctx && ctx.signGot;
-    if (!d.sign.length && !d.req.length && !ms) return "";
-    const mo = +date.slice(5, 7), n = d.sign.length + (ms ? 1 : 0), P = normPid(pid || "");
-    return (n ? '<div class="docbox sign" role="alert"><b>レセサインが必要です（'.concat([ms ? "今月分" : "", d.sign.length ? d.sign.map(holdMon).join("・") : ""].filter(Boolean).join("・"), "）</b>") + (ms ? '<div class="docl"><span>'.concat(mo, "月分（毎月）：今月はまだもらっていません").concat(buttons ? "。もらったらボタンを押してください（会計の確定で記録します）" : "", "</span>").concat(buttons ? '<button type="button" class="signgot'.concat(got ? " on" : "", '" data-signgot="1" aria-pressed="').concat(!!got, '">').concat(got ? "✓ 今月のレセサインをもらった" : "今月のレセサインをもらった", "</button>") : "", "</div>") : "") + d.sign.map((x) => {
+    const d = docOf(pid), hk = !!ctx && ctx.hoken === "健康保険" && (ctx.mode || "kaikei") === "kaikei", done = hk && mkDone(ctx.sign), pre = hk && !done && !!ctx.signGot, ms = !done && !pre && needMonthSign(ctx);
+    if (!d.sign.length && !d.req.length && !ms && !done && !pre) return "";
+    const mo = +date.slice(5, 7), P = normPid(pid || ""), w = ctx && ctx.where;
+    let h = "";
+    if (ms || done || pre) h += '<div class="docbox sign mon'.concat(done || pre ? " ok" : "", '" role="').concat(ms ? "alert" : "status", '"><div class="dochd"><span class="dtag">毎月</span><b>今月（').concat(mo, "月分）のレセサイン</b></div>") + (done ? '<div class="docl"><span>✓ '.concat(mo, "月分のレセサインを記録しました（").concat(esc(String(ctx.sign).slice(5, 16).replace("-", "/")), "）</span>").concat(buttons ? '<button type="button" class="signundo'.concat(signArm === ctx.id ? " arm" : "", '" data-signundo="1">').concat(signArm === ctx.id ? "本当に取り消す" : "取り消す", "</button>") : "", "</div>") : pre ? '<div class="docl"><span>✓ もらった（'.concat(w === "u" && !ctx.id ? "受付するときに" : "会計の確定のときに", "記録します）</span>").concat(buttons ? '<button type="button" data-signpre="1">やめる</button>' : "", "</div>") : '<div class="docl"><span>今月はまだもらっていません。'.concat(buttons ? "もらったら押してください（すぐ記録します）" : "", "</span>").concat(buttons ? '<button type="button" class="signgot" data-signnow="1"'.concat(ctx && ctx._signBusy ? " disabled" : "", ">").concat(ctx && ctx._signBusy ? "記録しています…" : "今月のレセサインをもらった", "</button>") : "", "</div>")) + "</div>";
+    if (d.sign.length) h += '<div class="docbox sign hold" role="alert"><div class="dochd"><span class="dtag">保留</span><b>保留中の月のレセサイン（'.concat(d.sign.map((x) => esc(holdMon(x))).join("・"), '）</b></div><p class="dnote">前の月の請求を保留している分です。今月分とは別に、1か月ずつサインをもらいます。</p>') + d.sign.map((x) => {
       const a = holdArm === P + "|" + x.cs + "|done";
       return '<div class="docl"><span><b>'.concat(esc(holdMon(x)), "</b>：").concat(signLine(x), "</span>").concat(buttons ? '<button type="button" class="holdb'.concat(a ? " arm" : "", '" data-holdk="').concat(esc(x.cs), '" data-pid="').concat(esc(x.pid), '">').concat(a ? esc(holdMon(x)) + "を完了にする" : esc(holdMon(x)) + "を完了", "</button>") : "", "</div>");
-    }).join("") + "</div>" : "") + (d.req.length ? '<div class="docbox req"><b>領収書・回答書の依頼があります（'.concat(d.req.length, "件）</b>").concat(d.req.map((x) => '<div class="docl"><span>'.concat(esc(reqLabel(x)), "・").concat(x.made ? "<b>作成済み → お渡しする</b>" : '<span class="warn">まだ作成していません</span>', "</span>").concat(buttons ? (x.made ? "" : '<button type="button" data-reqmk="made" data-row="'.concat(x.row, '" data-pid="').concat(esc(x.pid), '">作成した</button>')) + '<button type="button" data-reqmk="given" data-row="'.concat(x.row, '" data-pid="').concat(esc(x.pid), '">お渡しした</button>') : "", "</div>")).join(""), "</div>") : "");
+    }).join("") + "</div>";
+    return h + (d.req.length ? '<div class="docbox req"><b>領収書・回答書の依頼があります（'.concat(d.req.length, "件）</b>").concat(d.req.map((x) => '<div class="docl"><span>'.concat(esc(reqLabel(x)), "・").concat(x.made ? "<b>作成済み → お渡しする</b>" : '<span class="warn">まだ作成していません</span>', "</span>").concat(buttons ? (x.made ? "" : '<button type="button" data-reqmk="made" data-row="'.concat(x.row, '" data-pid="').concat(esc(x.pid), '">作成した</button>')) + '<button type="button" data-reqmk="given" data-row="'.concat(x.row, '" data-pid="').concat(esc(x.pid), '">お渡しした</button>') : "", "</div>")).join(""), "</div>") : "");
   }
   function drawDocBits() {
     const ud = $("u-doc");
-    if (ud) ud.innerHTML = u && (u.name || u.pid) ? docBoxHtml(u.pid, false, isS(u) || isB(u) ? null : { hoken: u.hoken, mode: "kaikei", cid: u.cid, id: u.id }) : "";
+    if (ud) ud.innerHTML = u && (u.name || u.pid) ? docBoxHtml(u.pid, true, isS(u) || isB(u) ? null : ukeDocCtx()) : "";
     const kd = $("k-doc");
-    if (kd) kd.innerHTML = k ? docBoxHtml(k.pid, true, k) : "";
+    if (kd) kd.innerHTML = k ? (k.where = "k", docBoxHtml(k.pid, true, k)) : "";
     if (curView === "kai") drawWait();
     if (curView === "docs") drawDocs();
   }
@@ -3793,19 +3859,119 @@ if(!Object.fromEntries)Object.fromEntries=function(a){var o={};Array.from(a).for
     kKubOpen = true;
     drawKai();
   });
+  const ukeDocCtx = () => {
+    const r = u.id && rows.find((x) => x.id === u.id);
+    return { hoken: u.hoken, mode: "kaikei", cid: u.cid, id: u.id, pid: u.pid, sign: r ? r.sign : "", signGot: u.signGot, _signBusy: u._signBusy, where: "u", date };
+  };
+  async function signNow(rec, where, redraw, msg) {
+    const mo = +date.slice(5, 7);
+    if (!rec.id) {
+      rec.signGot = true;
+      redraw();
+      return;
+    }
+    const r = rows.find((x) => x.id === rec.id);
+    if (!r || r._pending || r._failed) {
+      rec.signGot = true;
+      msg('<span class="note">'.concat(where === "k" ? "受付の保存がまだ終わっていないので、会計の確定のときに記録します" : "保存が終わってから記録します", "</span>"));
+      redraw();
+      return;
+    }
+    rec._signBusy = true;
+    redraw();
+    try {
+      const res = await call("markInput", { id: rec.id, date: rec.date || r.date || date, kind: "sign", on: true });
+      if (!res.ok) throw new Error(res.error);
+      r.sign = res.value;
+      if (rec !== r) rec.sign = res.value;
+      rec.signGot = false;
+      if (where === "u") delete u.signGot;
+      cacheDay();
+      signLoad();
+      msg('<span class="okt">'.concat(mo, "月分のレセサインを記録しました</span>"));
+    } catch (e) {
+      rec.signGot = true;
+      msg('<span class="warn">すぐには記録できませんでした（'.concat(esc(netErr(e) ? "通信できません" : String(e.message || e)), "）。").concat(where === "k" ? "会計の確定のときに記録します" : "受付するときに記録します", "</span>"));
+    }
+    delete rec._signBusy;
+    redraw();
+  }
+  async function signUndoNow(rec, redraw, msg) {
+    if (signArm !== rec.id) {
+      signArm = rec.id;
+      redraw();
+      return;
+    }
+    signArm = "";
+    const r = rows.find((x) => x.id === rec.id);
+    if (!r) return;
+    try {
+      const res = await call("markInput", { id: rec.id, date: rec.date || r.date || date, kind: "sign", on: false });
+      if (!res.ok) throw new Error(res.error);
+      r.sign = "";
+      if (rec !== r) rec.sign = "";
+      cacheDay();
+      signLoad();
+      msg('<span class="note">今月のレセサインの記録を取り消しました</span>');
+    } catch (e) {
+      msg('<span class="warn">取り消せませんでした：'.concat(esc(netErr(e) ? "通信できません" : String(e.message || e)), "</span>"));
+    }
+    redraw();
+  }
+  $("u-doc").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const um = (t) => {
+      $("u-msg").innerHTML = t;
+    };
+    if (b.dataset.signnow) {
+      signNow(u, "u", drawUke, um);
+      return;
+    }
+    if (b.dataset.signpre) {
+      u.signGot = false;
+      drawUke();
+      return;
+    }
+    if (b.dataset.signundo) {
+      signUndoNow(u, drawUke, um);
+      return;
+    }
+    if (b.dataset.holdk) {
+      holdAct(normPid(b.dataset.pid), b.dataset.holdk, "done", u.staff || docStaff, (t) => {
+        docMsgT = t;
+        um(t);
+      }, drawDocBits);
+      return;
+    }
+    holdArm = "";
+    docAct(b, u.staff || docStaff);
+  });
   $("k-doc").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b || !k) return;
-    if (b.dataset.signgot) {
-      k.signGot = !k.signGot;
+    const km = (t) => {
+      const x = $("k-msg");
+      if (x) x.innerHTML = t;
+    };
+    if (b.dataset.signnow) {
+      signNow(k, "k", drawKai, km);
+      return;
+    }
+    if (b.dataset.signpre) {
+      k.signGot = false;
       drawKai();
+      return;
+    }
+    if (b.dataset.signundo) {
+      signUndoNow(k, drawKai, km);
       return;
     }
     if (b.dataset.holdk) {
       holdAct(normPid(b.dataset.pid), b.dataset.holdk, "done", k.staff, (t) => {
         docMsgT = t;
-        const km = $("k-msg");
-        if (km) km.innerHTML = t;
+        const km2 = $("k-msg");
+        if (km2) km2.innerHTML = t;
       }, drawDocBits);
       return;
     }
